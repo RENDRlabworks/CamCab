@@ -26,6 +26,8 @@ export const light = {
   uEnv: { value: null as Texture | null },
   uEnvTop: { value: 5 },
   uEnvPower: { value: 1 },
+  /** How dark the studio is around the camera, 0 to 1. */
+  uGap: { value: 0 },
   /** Reflections of the two accent lights behind a lifted item. */
   uGel: { value: null as Texture | null },
   uGelTop: { value: 4 },
@@ -92,6 +94,7 @@ flat in vec4 fB; // metal, coat, coat roughness, wear
 flat in vec4 fC; // pattern layer, repeat in mm, bump, kind
 uniform samplerCube uEnv;
 uniform float uEnvTop;
+uniform float uGap;
 uniform float uEnvPower;
 uniform mat4 modelMatrix;
 uniform sampler2D uBent;  // direction of open sky
@@ -113,8 +116,11 @@ float pow5(float x) { float y = x * x; return y * y * x; }
 float lodOf(float rough, float top) { return top * rough * (2.0 - rough); }
 
 vec3 vRoom; // where this point stands in the studio
+vec3 look; // toward the camera
 vec3 radiance(vec3 dir, float rough) {
-  return textureLod(uEnv, dir + vRoom, lodOf(rough, uEnvTop)).rgb * uEnvPower;
+  // Whoever takes the photo stands in a dark gap between the lights, and it moves along with them
+  float gap = uGap * smoothstep(0.80 - 0.3 * rough, 0.99, dot(dir, look));
+  return textureLod(uEnv, dir + vRoom, lodOf(rough, uEnvTop)).rgb * (uEnvPower * (1.0 - gap));
 }
 vec3 irradiance(vec3 n) { return textureLod(uEnv, n, uEnvTop).rgb * uEnvPower; }
 
@@ -140,6 +146,7 @@ void main() {
   spin = mat3(modelMatrix) / length(modelMatrix[0].xyz);
   vec3 nModel = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
   vec3 toEye = normalize(cameraPosition - vWorld);
+  look = toEye;
   vec3 colour = fA.rgb;
   float rough = fA.a;
   float metal = fB.x;
@@ -238,6 +245,14 @@ void main() {
     r = normalize(mix(r, n, pow4(rough)));
     // Bumps must not reflect what lies behind the surface
     float horizon = clamp(1.0 + 1.4 * dot(r, flatN), 0.0, 1.0);
+    if (fC.x > -0.5 && metal < 0.5) {
+      // The steep side of a pad faces its neighbour across the fold instead of the studio, and its
+      // lower side lies in its own shadow, as the light comes from above
+      float aside = smoothstep(-0.3, 0.9, dot(r, flatN) / max(dot(toEye, flatN), 0.25));
+      float under = smoothstep(0.0, 0.6, flatN.y - n.y);
+      horizon *= mix(0.15, 1.0, aside) * (1.0 - 0.6 * under);
+      shut *= 1.0 - 0.45 * under;
+    }
     // Under a clear coat only the coat shines, the paint below does not reflect again
     vec3 f0 = mix(vec3(0.04 * (1.0 - coat)), colour, metal);
     vec2 fab = returned(rough, nv);

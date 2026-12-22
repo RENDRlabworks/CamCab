@@ -26,11 +26,11 @@ vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
   vec3 d = refract(v, n, 1.0 / 1.55);
   float nv = clamp(dot(nWorld, toEye), 0.0, 1.0);
 
-  // The front surface itself. A coating leaves about one percent, tinted
+  // The front surface itself. A coating leaves about two percent, tinted
   vec3 r = reflect(-toEye, nWorld);
   float fresnel = pow5(1.0 - nv);
   vec4 c0 = uCoats[which * 3];
-  vec3 share = mix(c0.rgb * 0.02 * c0.a, vec3(0.85), fresnel);
+  vec3 share = mix(c0.rgb * 0.026 * c0.a, vec3(0.85), fresnel);
   vec3 light = radiance(r, 0.02) * share;
 #ifdef HERO
   if (uGlow > 0.001) light += textureLod(uGel, r, 0.4).rgb * uGlow * (share + 0.012);
@@ -39,12 +39,12 @@ vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
   // Down the barrel: position, bend and clear radius of each element
   float depth = b.y;
   vec4 stack[5];
-  stack[0] = vec4(0.10, -0.42, 0.95, 0.0);
-  stack[1] = vec4(0.24, 0.72, 0.86, 1.0);
-  stack[2] = vec4(0.40, -0.95, 0.78, 2.0);
-  stack[3] = vec4(0.70, 0.85, 0.66, 0.0);
-  stack[4] = vec4(0.88, -0.62, 0.62, 1.0);
-  const float irisAt = 0.52;
+  stack[0] = vec4(0.10, -0.30, 0.95, 0.0);
+  stack[1] = vec4(0.20, 0.62, 0.90, 1.0);
+  stack[2] = vec4(0.54, 1.18, 0.62, 2.0);
+  stack[3] = vec4(0.72, -1.05, 0.56, 1.0);
+  stack[4] = vec4(0.94, -0.55, 0.52, 0.0);
+  const float irisAt = 0.60;
   vec3 through = vec3(0.0);
   vec3 seen = vec3(1.0);
   bool stopped = false;
@@ -52,11 +52,17 @@ vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
   for (int i = 0; i < 6; i++) {
     bool atIris = i == 3;
     int k = i > 3 ? i - 1 : i;
-    vec4 e = atIris ? vec4(irisAt, 0.0, 0.76, 0.0) : stack[k];
+    vec4 e = atIris ? vec4(irisAt, 0.0, 0.7, 0.0) : stack[k];
     float z = -e.x * depth;
     float t = (p.z - z) / down;
     vec2 q = p.xy + d.xy * t;
     float rr = length(q);
+    if (i == 2) {
+      // The edges of the glasses in between, as steps in the same tint
+      float half1 = length(p.xy + d.xy * (p.z + 0.31 * depth) / down);
+      float half2 = length(p.xy + d.xy * (p.z + 0.43 * depth) / down);
+      through *= 1.0 + 0.4 * smoothstep(0.83, 0.815, half1) + 0.35 * smoothstep(0.73, 0.715, half2);
+    }
     if (rr > e.z) {
       // The wall of the barrel: blackened rings, and the thin bright line of a retaining ring
       float far = rr - e.z;
@@ -102,13 +108,22 @@ vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
     // Leaves through the front again, spreading as it goes
     vec3 leave = toModel * normalize(vec3(back.xy * 1.45, max(back.z, 0.05)));
     vec4 c = uCoats[which * 3 + int(e.w)];
-    float fade = smoothstep(e.z, e.z * 0.94, rr);
-    vec3 ghost = radiance(leave, 0.02 + 0.015 * float(k)) * c.rgb * c.a * (0.014 - 0.0015 * float(k));
+    // The strongly curved surface before the iris. Seen from the side it turns into a mirror for
+    // the bright studio: the white crescent at the near edge of the middle disc. From further
+    // round it shows the dark barrel instead. Red turns a little earlier than blue
+    float turnedAway = clamp(dot(-d, ne), 0.0, 1.0);
+    vec3 white = vec3(0.5 * pow5(1.0 - turnedAway));
+    if (k == 2) {
+      vec3 x = clamp((vec3(0.94, 0.93, 0.92) - turnedAway) / 0.44, 0.0, 1.0);
+      white = 0.72 * x * x * (1.0 - 0.85 * smoothstep(vec3(0.55), vec3(0.4), vec3(turnedAway) + vec3(-0.012, 0.0, 0.012)));
+    }
+    vec3 share = c.rgb * c.a * (0.06 - 0.006 * float(k)) + white;
+    vec3 ghost = radiance(leave, 0.03 + 0.015 * float(k)) * share;
 #ifdef HERO
-    if (uGlow > 0.001) ghost += textureLod(uGel, leave, 0.6).rgb * c.rgb * uGlow * 0.012;
+    if (uGlow > 0.001) ghost += textureLod(uGel, leave, 0.6).rgb * uGlow * (c.rgb * 0.02 + 0.5 * white);
 #endif
-    through += seen * ghost * fade;
-    seen *= 0.95;
+    through += seen * ghost * smoothstep(e.z, e.z * 0.985, rr);
+    seen *= 0.95 - white;
   }
   return light + through * (1.0 - fresnel);
 }

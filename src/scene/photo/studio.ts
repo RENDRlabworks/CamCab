@@ -25,6 +25,8 @@ export interface Studio {
   horizon: string;
   table: string;
   boxes: Softbox[];
+  /** How dark it is around the camera, 0 to 1. This part moves with the viewer. */
+  gap?: number;
 }
 
 const MAX = 12;
@@ -71,7 +73,7 @@ void main() {
 }
 `;
 
-export function buildStudio(renderer: WebGLRenderer, studio: Studio, size = 256): { texture: Texture; top: number; dispose: () => void } {
+export function buildStudio(renderer: WebGLRenderer, studio: Studio, size = 256): { texture: Texture; top: number; gap: number; dispose: () => void } {
   const pad = <T>(make: () => T, given: T[]) => [...given, ...Array.from({ length: MAX - given.length }, make)];
   const material = new ShaderMaterial({
     side: BackSide,
@@ -97,7 +99,7 @@ export function buildStudio(renderer: WebGLRenderer, studio: Studio, size = 256)
   generator.dispose();
   dome.geometry.dispose();
   material.dispose();
-  return { texture: target.texture, top: target.texture.mipmaps.length - 1, dispose: () => target.dispose() };
+  return { texture: target.texture, top: target.texture.mipmaps.length - 1, gap: studio.gap ?? 0, dispose: () => target.dispose() };
 }
 
 /**
@@ -113,15 +115,17 @@ export const DARK_STUDIO: Studio = {
     // Large softbox above and in front: the main light
     { at: [-0.7, 2.7, 2.0], size: [2.1, 1.25], soft: 0.3, colour: "#fffaf4", power: 2.5 },
     // Tall strip on the left, close to the item's side
-    { at: [-3.2, 0.9, 1.1], size: [0.5, 2.0], soft: 0.3, colour: "#f1f5ff", power: 5.2 },
+    { at: [-3.2, 0.9, 1.1], size: [0.5, 2.0], soft: 0.3, colour: "#f8f9ff", power: 5.2 },
     // Softer strip on the right
     { at: [3.3, 0.8, 0.7], size: [0.42, 1.9], soft: 0.35, colour: "#fff6ec", power: 3.6 },
     // Card low in front, uneven so flat metal shows a gradient
-    { at: [-0.9, -0.55, 3.6], size: [1.7, 1.15], soft: 0.7, colour: "#f4f7ff", power: 1.45 },
+    { at: [-0.9, -0.55, 3.6], size: [1.7, 1.15], soft: 0.7, colour: "#fdfcfb", power: 1.45 },
     // Its neighbour to the left lights the fronts of items turned on the shelf
-    { at: [-2.7, -0.2, 2.6], size: [0.9, 1.3], soft: 0.75, colour: "#f6f8ff", power: 1.3 },
-    // Small bright window for a crisp glint in glass
-    { at: [-1.15, 1.0, 3.0], size: [0.4, 0.3], soft: 0.05, colour: "#f3f7ff", power: 11, panes: [2, 1] },
+    { at: [-2.7, -0.2, 2.6], size: [0.9, 1.3], soft: 0.75, colour: "#fcfcfd", power: 1.3 },
+    // A weaker one to the right, so a front turned the other way does not go black
+    { at: [2.7, -0.3, 2.6], size: [0.9, 1.2], soft: 0.75, colour: "#fdfcfa", power: 0.8 },
+    // Small softbox near the camera, which draws one crisp shape on every glass in a lens
+    { at: [-1.2, 1.05, 3.0], size: [0.42, 0.62], soft: 0.09, colour: "#f8faff", power: 6 },
     // Hair light from behind
     { at: [0.4, 2.8, -2.4], size: [2.2, 0.7], soft: 0.4, colour: "#ffffff", power: 2.2 },
   ],
@@ -132,24 +136,23 @@ export const DARK_STUDIO: Studio = {
  * stays bright on every side. A few brighter and darker cards keep round metal from looking flat.
  */
 export const LIGHT_STUDIO: Studio = {
-  top: "#fbfcff",
-  horizon: "#e4e6ec",
-  table: "#e9ebf1",
+  top: "#ececec",
+  horizon: "#dcdcdd",
+  table: "#e6e6e7",
+  gap: 0.5,
   boxes: [
-    { at: [-0.7, 2.8, 2.0], size: [2.2, 1.3], soft: 0.3, colour: "#fdfcff", power: 1.35 },
-    { at: [-3.2, 1.0, 1.2], size: [0.6, 2.0], soft: 0.35, colour: "#f4f6ff", power: 1.6 },
-    { at: [3.3, 1.0, 0.8], size: [0.55, 1.9], soft: 0.4, colour: "#fbfaff", power: 1.0 },
-    // The gap in the paper where the camera looks in. It gives leather and paint their depth
-    { at: [0.25, 0.1, 3.0], size: [0.75, 0.8], soft: 0.8, colour: "#000", power: -0.62 },
-    { at: [-1.6, -0.7, 2.9], size: [1.0, 0.8], soft: 0.9, colour: "#f4f6ff", power: 0.45 },
-    { at: [-1.15, 1.0, 3.0], size: [0.42, 0.32], soft: 0.05, colour: "#eef4ff", power: 9, panes: [2, 1] },
+    // The main light, above the camera and to the left. Every bump catches it on its upper edge
+    { at: [-0.4, 2.2, 2.2], size: [1.6, 0.9], soft: 0.3, colour: "#f8fbff", power: 5.6 },
+    { at: [-3.2, 1.0, 1.0], size: [0.55, 2.0], soft: 0.35, colour: "#fbfcff", power: 1.2 },
+    { at: [3.3, 1.0, 0.8], size: [0.55, 1.9], soft: 0.4, colour: "#fffdfa", power: 1.0 },
+    { at: [-1.6, -0.7, 2.9], size: [1.0, 0.8], soft: 0.9, colour: "#fbfcff", power: 0.45 },
     { at: [0.4, 2.8, -2.4], size: [2.4, 0.8], soft: 0.4, colour: "#ffffff", power: 0.6 },
     // Grey flags beside the item, so round metal has darker edges
-    { at: [-2.6, 0.2, -1.4], size: [0.7, 1.8], soft: 0.5, colour: "#000", power: -0.34 },
-    { at: [2.6, 0.2, 1.7], size: [0.35, 1.7], soft: 0.6, colour: "#000", power: -0.28 },
-    { at: [2.6, 0.2, -1.6], size: [0.6, 1.7], soft: 0.5, colour: "#000", power: -0.3 },
+    { at: [-2.6, 0.2, -1.2], size: [0.8, 1.8], soft: 0.5, colour: "#000", power: -0.5 },
+    { at: [2.6, 0.2, 1.7], size: [0.4, 1.7], soft: 0.6, colour: "#000", power: -0.42 },
+    { at: [2.6, 0.2, -1.4], size: [0.8, 1.7], soft: 0.5, colour: "#000", power: -0.5 },
     // Light from below, as the paper throws it back
-    { at: [0.0, -3.0, 0.4], size: [2.6, 2.2], soft: 0.6, colour: "#f4f6ff", power: 0.3 },
+    { at: [0.0, -3.0, 0.4], size: [2.6, 2.2], soft: 0.6, colour: "#fbfcff", power: 0.3 },
   ],
 };
 

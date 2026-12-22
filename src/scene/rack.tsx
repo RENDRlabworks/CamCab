@@ -89,6 +89,7 @@ export function Studio() {
     const studio = buildStudio(gl, theme === "dark" ? DARK_STUDIO : LIGHT_STUDIO);
     light.uEnv.value = studio.texture;
     light.uEnvTop.value = studio.top;
+    light.uGap.value = studio.gap;
     return [studio];
   }), [gl, theme]);
 

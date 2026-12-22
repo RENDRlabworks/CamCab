@@ -26,17 +26,17 @@ export interface Surface {
 }
 
 /** Layers of the pattern texture. */
-export const GRAINS = ["shark", "pebble", "hide", "fine", "dimple", "cast", "satin"] as const;
+export const GRAINS = ["shark", "pebble", "hide", "fine", "dimple", "cast", "satin", "bark", "crease", "stroke", "weave"] as const;
 export type Grain = (typeof GRAINS)[number];
 
 export const SURFACES = {
   // Plated and polished metal
   /** Satin chrome with a few pits, as on a camera that has been used. */
-  chrome: { colour: "#c8c9cb", rough: 0.31, metal: 1, grain: "satin", tile: 34, bump: 0.3 },
+  chrome: { colour: "#ced1d5", rough: 0.31, metal: 1, grain: "satin", tile: 34, bump: 0.3 },
   /** Satin chrome without a mark on it, also plated plastic. */
-  "chrome-clean": { colour: "#cacbcd", rough: 0.29, metal: 1 },
-  "chrome-bright": { colour: "#d2d3d5", rough: 0.1, metal: 1 },
-  "chrome-turned": { colour: "#cacbcd", rough: 0.24, metal: 1 },
+  "chrome-clean": { colour: "#cfd2d6", rough: 0.29, metal: 1 },
+  "chrome-bright": { colour: "#d6d8db", rough: 0.1, metal: 1 },
+  "chrome-turned": { colour: "#cfd2d6", rough: 0.24, metal: 1 },
   steel: { colour: "#b4b2ad", rough: 0.26, metal: 1 },
   nickel: { colour: "#cfc8ba", rough: 0.22, metal: 1 },
   aluminium: { colour: "#d6d7d8", rough: 0.36, metal: 1 },
@@ -49,16 +49,16 @@ export const SURFACES = {
 
   // Black finishes
   /** Black lacquer over brass, worn on the edges. */
-  enamel: { colour: "#0f0f10", rough: 0.5, coat: 1, coatRough: 0.17, wear: 0.5 },
+  enamel: { colour: "#0f0f12", rough: 0.5, coat: 1, coatRough: 0.17, wear: 0.5 },
   /** Black lacquer in new condition. */
-  "enamel-new": { colour: "#0f0f10", rough: 0.5, coat: 1, coatRough: 0.19 },
+  "enamel-new": { colour: "#0f0f12", rough: 0.5, coat: 1, coatRough: 0.19 },
   /** Baked satin paint, on doors and hinges. */
-  "satin-black": { colour: "#0f0f10", rough: 0.5, coat: 1, coatRough: 0.34 },
+  "satin-black": { colour: "#0f0f12", rough: 0.5, coat: 1, coatRough: 0.34 },
   "black-chrome": { colour: "#48484b", rough: 0.36, metal: 0.85, grain: "satin", tile: 34, bump: 0.25, wear: 0.12 },
   /** Lens barrels and rings. */
-  anodised: { colour: "#111112", rough: 0.45, coat: 0.75, coatRough: 0.3, wear: 0.08 },
-  "matte-black": { colour: "#0f0f10", rough: 0.6, coat: 0.3, coatRough: 0.5 },
-  "gloss-black": { colour: "#0a0a0b", rough: 0.4, coat: 1, coatRough: 0.06 },
+  anodised: { colour: "#111114", rough: 0.45, coat: 0.75, coatRough: 0.3, wear: 0.08 },
+  "matte-black": { colour: "#0f0f12", rough: 0.6, coat: 0.3, coatRough: 0.5 },
+  "gloss-black": { colour: "#0a0a0c", rough: 0.4, coat: 1, coatRough: 0.06 },
   plastic: { colour: "#121214", rough: 0.46, coat: 0.55, coatRough: 0.38, grain: "cast", tile: 14, bump: 0.35 },
   "plastic-smooth": { colour: "#101012", rough: 0.36, coat: 0.8, coatRough: 0.2 },
   "plastic-grey": { colour: "#54555a", rough: 0.42, coat: 0.5, coatRough: 0.3 },
@@ -69,15 +69,23 @@ export const SURFACES = {
 
   // Coverings
   /** Leica: hard rubber with swollen pebbles. */
-  vulcanite: { colour: "#121211", rough: 0.43, grain: "shark", tile: 34, bump: 0.95 },
+  vulcanite: { colour: "#141517", rough: 0.45, grain: "shark", tile: 34, bump: 1.1 },
   /** Swollen pebbles, as on the twin lens reflexes. */
-  pebbled: { colour: "#131315", rough: 0.46, grain: "pebble", tile: 32, bump: 0.95 },
+  pebbled: { colour: "#17181b", rough: 0.52, grain: "pebble", tile: 32, bump: 1.1 },
   /** Real leather with a net of fine creases. */
-  leather: { colour: "#121213", rough: 0.45, grain: "hide", tile: 26, bump: 0.9 },
+  leather: { colour: "#17191b", rough: 0.52, grain: "hide", tile: 28, bump: 1 },
   /** Moulded leatherette, small and even. */
-  leatherette: { colour: "#121214", rough: 0.44, grain: "fine", tile: 22, bump: 0.85 },
+  leatherette: { colour: "#17191c", rough: 0.52, grain: "fine", tile: 22, bump: 1 },
   /** Older leatherette with low bumps and pin holes. */
-  dimpled: { colour: "#131315", rough: 0.45, grain: "dimple", tile: 24, bump: 0.85 },
+  dimpled: { colour: "#17181b", rough: 0.52, grain: "dimple", tile: 24, bump: 1 },
+  /** Rough leatherette with upright furrows, as on Pentax. */
+  bark: { colour: "#1c1f21", rough: 0.5, grain: "bark", tile: 26, bump: 1.1 },
+  /** Flat covering with thin creases both ways, as on later Leicas and the Minolta SR-T. */
+  creased: { colour: "#212326", rough: 0.5, grain: "crease", tile: 34, bump: 1.1 },
+  /** Fine upright strokes, nearly smooth from a distance. */
+  stroked: { colour: "#212226", rough: 0.5, grain: "stroke", tile: 21, bump: 1 },
+  /** Cloth pattern with rows of small pyramids, as on the Olympus Trip. */
+  woven: { colour: "#2f2f33", rough: 0.48, grain: "weave", tile: 22.2, bump: 1.1 },
 
   // Glass
   glass: { colour: "#050507", rough: 0.03, coat: 1, coatRough: 0.02, kind: "glass" },
@@ -114,11 +122,23 @@ export const SURFACES = {
 } satisfies Record<string, Surface>;
 
 type Named = keyof typeof SURFACES;
-/** A surface from the table, or the same one in another colour: "leather#8f5729". */
-export type SurfaceName = Named | `${Named}#${string}`;
+/**
+ * A surface from the table, or a variation of it: "leather#8f5729" has another colour,
+ * "leather@1.4" a larger pattern and "leather*0.5" a flatter one. In this order, if there are several.
+ */
+export type SurfaceName = Named | `${Named}${"@" | "*" | "#"}${string}`;
+
+const known = new Map<string, Surface>();
 
 export function surface(name: SurfaceName): Surface {
-  const at = name.indexOf("#");
-  if (at < 0) return SURFACES[name as Named];
-  return { ...SURFACES[name.slice(0, at) as Named], colour: name.slice(at) };
+  let found = known.get(name);
+  if (!found) {
+    const [, base, size, depth, colour] = /^([\w-]+)(?:@([\d.]+))?(?:\*([\d.]+))?(#\w+)?$/.exec(name)!;
+    found = { ...(SURFACES[base as Named] as Surface) };
+    if (size && found.tile) found.tile *= Number(size);
+    if (depth && found.bump) found.bump *= Number(depth);
+    if (colour) found.colour = colour;
+    known.set(name, found);
+  }
+  return found;
 }

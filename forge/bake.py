@@ -41,12 +41,13 @@ def _luminance(colour: str) -> float:
 
 
 def _returns(surfaces) -> dict[str, float]:
-    """How much light each surface returns, read from the table the app uses. "name#rrggbb" is a surface in another colour."""
+    """How much light each surface returns, read from the table the app uses. "name@size*depth#rrggbb" is a variation of it."""
     table = (HERE.parent / "src/scene/photo/surfaces.ts").read_text()
     known = {name: (colour, rest) for name, colour, rest in re.findall(r'^  "?([\w-]+)"?: \{ colour: "#(\w{6})"(.*)\},$', table, re.M)}
     out = {}
     for full in surfaces:
-        name, _, other = full.partition("#")
+        plain, _, other = full.partition("#")
+        name = re.split(r"[@*]", plain)[0]
         if name not in known:
             raise KeyError(f"No surface called {name!r} in surfaces.ts")
         colour, rest = known[name]
@@ -213,6 +214,52 @@ def _calm(img, mask, pos, nor, reach):
     return out
 
 
+@numba.njit(cache=True, parallel=True)
+def _iron(img, mask, pos, nor, step):
+    """
+    A wider blur over flat ground, for the clouds that are left and would show on chrome. It
+    stops at every real change in light. Channel 3 is how open the sky is.
+    """
+    h, w, channels = img.shape
+    out = img.copy()
+    tap = np.array([0.0625, 0.25, 0.375, 0.25, 0.0625])
+    for y in numba.prange(h):
+        total = np.zeros(channels)
+        for x in range(w):
+            if mask[y, x] == 0:
+                continue
+            total[:] = 0
+            weight = 0.0
+            for b in range(-2, 3):
+                j = y + b * step
+                if j < 0 or j >= h:
+                    continue
+                for a in range(-2, 3):
+                    i = x + a * step
+                    if i < 0 or i >= w or mask[j, i] == 0:
+                        continue
+                    far = 0.0
+                    rise = 0.0
+                    dot = 0.0
+                    turn = 0.0
+                    for k in range(3):
+                        gap = pos[j, i, k] - pos[y, x, k]
+                        far += gap * gap
+                        rise += gap * nor[y, x, k]
+                        dot += nor[j, i, k] * nor[y, x, k]
+                        turn += img[j, i, k] * img[y, x, k]
+                    if far > 64.0 or abs(rise) > 0.4 or dot < 0.96:
+                        continue
+                    change = (img[j, i, 3] - img[y, x, 3]) / 0.08
+                    g = tap[a + 2] * tap[b + 2] * np.exp(-change * change - max(1.0 - turn, 0.0) / 0.02)
+                    for k in range(channels):
+                        total[k] += img[j, i, k] * g
+                    weight += g
+            for k in range(channels):
+                out[y, x, k] = total[k] / weight
+    return out
+
+
 @numba.njit(cache=True)
 def _bleed(img, mask, steps):
     """Grows the painted area outward, so smaller mipmaps stay clean."""
@@ -306,6 +353,11 @@ def bake(model: Model, size: int, rays: int) -> dict:
     field = np.zeros((size, size, 6))
     field[live, :5], field[live, 5] = sky, edge
     field = _calm(field, mask, pos, nor, 4.0)
+    for step in (2, 4, 6) if size >= 512 else (1, 2):
+        field[..., :3] /= np.maximum(np.linalg.norm(field[..., :3], axis=2, keepdims=True), 1e-9)
+        edges = field[..., 5].copy()
+        field = _iron(field, mask, pos, nor, step)
+        field[..., 5] = edges
     field[..., :3] /= np.maximum(np.linalg.norm(field[..., :3], axis=2, keepdims=True), 1e-9)
     grown = mask.copy()
     _bleed(field, grown, 6)

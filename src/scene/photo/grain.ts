@@ -55,19 +55,28 @@ interface Recipe {
   holes?: number;
   /** Tiny dark pits, as metal gets with age. */
   pits?: number;
+  /** Not pads at all but cloth: threads both ways, with a small pyramid on every crossing of the grid. */
+  cloth?: boolean;
 }
 
 const RECIPES: Record<Grain, Recipe> = {
-  // Leitz vulcanite: rough pads in rows, short deep folds lying down, weaker ones standing
-  shark: { cells: [18, 25], jitter: 0.72, warp: 0.5, sharp: 5.4, fold: 0.66, swell: 0.36, merge: 0.55, lying: 0.35, broken: 0.6, wrinkle: 0.3, relief: 0.4, soft: 1.5, holes: 0.7 },
+  // Leitz vulcanite: rough pads in loose rows with deep folds between them
+  shark: { cells: [21, 28], jitter: 0.72, warp: 0.5, sharp: 4.6, fold: 0.7, swell: 0.4, merge: 0.45, lying: 0.15, broken: 0.4, wrinkle: 0.24, relief: 0.27, soft: 1.8, holes: 0.6 },
   // Swollen round pebbles, as on the twin lens reflexes
-  pebble: { cells: [30, 33], jitter: 0.8, warp: 0.45, sharp: 4, fold: 0.42, swell: 0.6, merge: 0.35, lying: 0.1, broken: 0.35, wrinkle: 0.36, relief: 0.5, soft: 1.4, holes: 0.5 },
-  // Real leather: flat, irregular islands with a net of thin creases
-  hide: { cells: [27, 31], jitter: 1, warp: 1, sharp: 7, fold: 0.42, swell: 0.3, merge: 0.6, lying: 0.15, broken: 0.6, wrinkle: 0.24, relief: 0.28, soft: 1.5, holes: 0.3 },
-  // Moulded leatherette of Japanese SLRs: small pads with steep sides
-  fine: { cells: [28, 31], jitter: 0.92, warp: 0.55, sharp: 4, fold: 0.46, swell: 0.56, merge: 0.4, lying: 0.1, broken: 0.35, wrinkle: 0.12, relief: 0.46, soft: 1.6, holes: 0.6 },
-  // Older leatherette: low bumps lying down, with pin holes between them
-  dimple: { cells: [23, 34], jitter: 0.9, warp: 0.5, sharp: 4.4, fold: 0.7, swell: 0.26, merge: 0.75, lying: 0.45, broken: 0.75, wrinkle: 0.08, relief: 0.42, soft: 1.7, holes: 1 },
+  pebble: { cells: [28, 30], jitter: 0.85, warp: 0.5, sharp: 4.4, fold: 0.5, swell: 0.42, merge: 0.5, lying: 0.1, broken: 0.45, wrinkle: 0.44, relief: 0.3, soft: 1.9, holes: 0.6 },
+  // Real leather: flat, irregular islands in a net of thin dark creases
+  hide: { cells: [22, 26], jitter: 0.95, warp: 0.95, sharp: 5.5, fold: 0.95, swell: 0.12, merge: 0.55, lying: 0.15, broken: 0.35, wrinkle: 0.22, relief: 0.2, soft: 1.8, holes: 0.5 },
+  // Moulded leatherette of Japanese SLRs: small pads close together
+  fine: { cells: [30, 32], jitter: 0.92, warp: 0.55, sharp: 4.4, fold: 0.6, swell: 0.34, merge: 0.45, lying: 0.1, broken: 0.4, wrinkle: 0.24, relief: 0.32, soft: 2, holes: 0.7 },
+  // Older leatherette: nearly flat, with small dark pits and short ridges
+  dimple: { cells: [27, 34], jitter: 0.9, warp: 0.5, sharp: 3.6, fold: 0.4, swell: 0.2, merge: 0.8, lying: 0.3, broken: 0.9, wrinkle: 0.16, relief: 0.34, soft: 2, holes: 1.5 },
+  // Rough leatherette: a loose grid of lumps between upright furrows
+  bark: { cells: [24, 25], jitter: 0.4, warp: 1.1, sharp: 3, fold: 0.4, swell: 0.42, merge: 0.5, lying: -0.5, broken: 0.5, wrinkle: 0.7, relief: 0.32, soft: 1.9, holes: 0.5 },
+  // Flat islands with a net of thin creases, long ones lying down and short ones standing
+  crease: { cells: [17, 34], jitter: 0.95, warp: 1.1, sharp: 5.5, fold: 0.85, swell: 0.12, merge: 0.7, lying: 0.1, broken: 0.75, wrinkle: 0.24, relief: 0.28, soft: 1.8, holes: 0.3 },
+  // Small upright pads side by side
+  stroke: { cells: [50, 26], jitter: 0.85, warp: 0.6, sharp: 3.4, fold: 0.45, swell: 0.36, merge: 0.45, lying: -0.3, broken: 0.4, wrinkle: 0.24, relief: 0.36, soft: 1.8, holes: 0.3 },
+  weave: { cells: [12, 11], jitter: 0, warp: 0, sharp: 1, fold: 0, swell: 0, merge: 0, lying: 0, broken: 0, wrinkle: 0, relief: 0.5, soft: 1.5, cloth: true },
   // Texture of a moulded plastic shell
   cast: { cells: [84, 84], jitter: 1, warp: 0.5, sharp: 3, fold: 0, swell: 0.7, merge: 0.2, lying: 0, broken: 0, wrinkle: 0.3, relief: 0.2, soft: 1 },
   // Bead blasted metal before plating
@@ -77,13 +86,14 @@ const RECIPES: Record<Grain, Recipe> = {
 const COMMON = /* glsl */ `
 precision highp float;
 precision highp int;
+#define PI2 6.283185307179586
 `;
 
 const heightShader = /* glsl */ `${COMMON}
 in vec2 vUv;
 out vec4 outColor;
 uniform vec2 uCells;
-uniform float uJitter, uWarp, uSharp, uFold, uSwell, uMerge, uLying, uBroken, uWrinkle, uSeed, uHoles, uPits;
+uniform float uJitter, uWarp, uSharp, uFold, uSwell, uMerge, uLying, uBroken, uWrinkle, uSeed, uHoles, uPits, uCloth;
 
 uint mixBits(uint h) {
   h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
@@ -158,13 +168,14 @@ void main() {
   vec2 w = vec2(noise(p, period, 11), noise(p, period, 12)) - 0.5;
   w += 0.5 * (vec2(noise(p * 2.0, period * 2, 13), noise(p * 2.0, period * 2, 14)) - 0.5);
   vec4 pad = pads(p + w * uWarp, period);
-  float ripple = 0.5 * noise(p * 3.0, period * 3, 21) + 0.3 * noise(p * 6.0, period * 6, 22) + 0.2 * noise(p * 13.0, period * 13, 23);
+  float ripple = 0.42 * noise(p * 3.0, period * 3, 21) + 0.32 * noise(p * 6.0, period * 6, 22) + 0.26 * noise(p * 13.0, period * 13, 23);
   // Folds come and go along their length, and turn into pin holes where three meet
   float there = mix(1.0, smoothstep(0.36, 0.66, 0.7 * noise(p * vec2(1.0, 2.0), period * ivec2(1, 2), 25) + 0.3 * noise(p * 3.0, period * 3, 26)), uBroken);
   float hole = uHoles * smoothstep(0.3, 0.95, pad.w) * smoothstep(0.35, 0.6, noise(p * 1.0, period, 24));
   float fold = pad.x * there;
-  float h = 0.86 - uFold * fold - uSwell * pad.y * mix(0.6, 1.0, there) + 0.14 * (pad.z - 0.5) + uWrinkle * (ripple - 0.5) - 0.3 * hole;
-  float shade = clamp(0.75 * fold * uFold + 0.2 * pad.y * uSwell + 0.6 * hole, 0.0, 1.0);
+  float h = 0.86 - uFold * fold - uSwell * pad.y * mix(0.6, 1.0, there) + 0.14 * (pad.z - 0.5) + uWrinkle * (ripple - 0.5) - 0.7 * hole;
+  // The deeper, the less light gets there
+  float shade = 0.68 * smoothstep(0.4, -0.5, h);
   float slow = noise(vUv * 5.0, ivec2(5), 31) * 0.5 + noise(vUv * 11.0, ivec2(11), 32) * 0.3 + noise(vUv * 27.0, ivec2(27), 33) * 0.2;
   if (uPits > 0.0) {
     // Specks gather in loose clouds
@@ -180,8 +191,17 @@ void main() {
       shade = max(shade, there * smoothstep(0.75, 0.35, length(q - vec2(g) - r) / mix(0.3, 0.95, s.y * s.y * s.y)));
     }
   }
-  // Height in 16 bits, spread over two channels
-  float v = clamp(h, 0.0, 1.0) * 65535.0;
+  if (uCloth > 0.5) {
+    vec2 c = abs(fract(p) - 0.5);
+    vec2 thread = 0.5 + 0.5 * cos(PI2 * p * 8.0);
+    float cone = clamp(1.0 - max(c.x, c.y) / 0.24, 0.0, 1.0);
+    // Two of the eight threads lie lower and draw a wider check
+    vec2 low = smoothstep(0.1, 0.2, abs(abs(fract(p + 0.5) - 0.5) - 0.24));
+    h = 0.22 + 0.07 * (thread.x + thread.y) + 0.05 * (low.x + low.y) + 0.62 * min(cone * 1.15, 1.0) + 0.05 * ripple;
+    shade = (0.34 * (1.0 - max(thread.x, thread.y)) + 0.14 * (2.0 - low.x - low.y)) * (1.0 - min(cone * 4.0, 1.0));
+  }
+  // Height from -1 to 1.5 in 16 bits, spread over two channels
+  float v = clamp((h + 1.0) / 2.5, 0.0, 1.0) * 65535.0;
   outColor = vec4(floor(v / 256.0) / 255.0, mod(v, 256.0) / 255.0, slow, shade);
 }
 `;
@@ -234,7 +254,7 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
       depthWrite: false,
       uniforms: Object.fromEntries(Object.entries(uniforms).map(([name, value]) => [name, { value }])),
     });
-  const first = draw(heightShader, { uCells: new Vector2(), uJitter: 0, uWarp: 0, uSharp: 0, uFold: 0, uSwell: 0, uMerge: 0, uLying: 0, uBroken: 0, uWrinkle: 0, uSeed: 0, uHoles: 0, uPits: 0 });
+  const first = draw(heightShader, { uCells: new Vector2(), uJitter: 0, uWarp: 0, uSharp: 0, uFold: 0, uSwell: 0, uMerge: 0, uLying: 0, uBroken: 0, uWrinkle: 0, uSeed: 0, uHoles: 0, uPits: 0, uCloth: 0 });
   const second = draw(slopeShader, { uHeight: height.texture, uScale: new Vector2(), uSoft: 1 });
   const quad = new Mesh(new PlaneGeometry(2, 2), first);
   quad.frustumCulled = false;
@@ -256,12 +276,13 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
     a.uWrinkle.value = r.wrinkle;
     a.uSeed.value = layer + 1;
     a.uPits.value = r.pits ?? 0;
+    a.uCloth.value = r.cloth ? 1 : 0;
     quad.material = first;
     renderer.setRenderTarget(height);
     renderer.render(quad, camera);
     const b = second.uniforms;
     // From height per texel to height per width of a cell
-    b.uScale.value.set((r.relief * SIZE) / r.cells[0], (r.relief * SIZE) / r.cells[1]);
+    b.uScale.value.set((2.5 * r.relief * SIZE) / r.cells[0], (2.5 * r.relief * SIZE) / r.cells[1]);
     b.uSoft.value = (r.soft * SIZE) / 1024;
     quad.material = second;
     // The smaller copies are made once, after the last layer
