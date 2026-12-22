@@ -1,6 +1,6 @@
 import { invalidate } from "@react-three/fiber";
 import type { LibraryModel } from "@/lib/library";
-import { readModel, type CameraModel } from "./load";
+import { openModel, type CameraModel } from "./load";
 
 /**
  * Loads models as they come into view. Each one has a light version for the shelf and a
@@ -25,9 +25,9 @@ const queue: (() => Promise<void>)[] = [];
 let running = 0;
 
 async function download(item: LibraryModel, detail: Detail): Promise<CameraModel> {
-  const response = await fetch(`/models/${item.id}.${detail}.cam?v=${item[detail]}`);
+  const response = await fetch(`models/${item.id}.${detail}.cam?v=${item[detail]}`);
   if (!response.ok) throw new Error(`${response.status} for ${item.id}`);
-  return readModel(await response.arrayBuffer());
+  return openModel(await response.arrayBuffer());
 }
 
 function next() {

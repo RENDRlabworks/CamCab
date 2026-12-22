@@ -22,7 +22,10 @@ import { GRAINS, type Grain } from "./surfaces";
  * light reaches the bottom of folds and pits, and alpha a slow variation used for smudges and uneven sheen.
  */
 
-const SIZE = 1024;
+/** Texels across one repeat, about 15 per millimetre. A lifted camera shows 6 to 9 pixels per millimetre. */
+const SIZE = 512;
+/** Reach of the slope filter in texels. */
+const REACH = 2;
 
 interface Recipe {
   /** Pads across and down one repeat. */
@@ -46,7 +49,7 @@ interface Recipe {
   wrinkle: number;
   /** Full height as a share of the width of a pad. */
   relief: number;
-  /** How far apart the samples for the slope lie, in texels. More is softer. */
+  /** How far the slope is smoothed, in 1024ths of a repeat. */
   soft: number;
   /** Pin holes where folds meet. */
   holes?: number;
@@ -198,7 +201,7 @@ void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec2 slope = vec2(0.0);
   float weight = 0.0;
-  for (int y = -4; y <= 4; y++) for (int x = -4; x <= 4; x++) {
+  for (int y = -${REACH}; y <= ${REACH}; y++) for (int x = -${REACH}; x <= ${REACH}; x++) {
     vec2 d = vec2(x, y);
     float g = exp(-dot(d, d) / (2.0 * uSoft * uSoft));
     float h = at(p + ivec2(x, y));
@@ -217,7 +220,7 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
+  texture.generateMipmaps = false;
   texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   const height = new WebGLRenderTarget(SIZE, SIZE, { depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter, generateMipmaps: false });
@@ -259,8 +262,10 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
     const b = second.uniforms;
     // From height per texel to height per width of a cell
     b.uScale.value.set((r.relief * SIZE) / r.cells[0], (r.relief * SIZE) / r.cells[1]);
-    b.uSoft.value = r.soft;
+    b.uSoft.value = (r.soft * SIZE) / 1024;
     quad.material = second;
+    // The smaller copies are made once, after the last layer
+    texture.generateMipmaps = layer === GRAINS.length - 1;
     renderer.setRenderTarget(target, layer);
     renderer.render(quad, camera);
   });
