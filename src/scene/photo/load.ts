@@ -9,6 +9,7 @@ import {
   Vector3,
   type Texture,
 } from "three";
+import type { Finish } from "@/lib/catalogue";
 import type { GlassSpec } from "./material";
 import type { SurfaceName } from "./surfaces";
 
@@ -19,8 +20,9 @@ export interface CameraModel {
   zones: string[];
   surfaces: SurfaceName[];
   glass: GlassSpec[];
-  /** For each finish that differs from the factory one, the zones it changes. */
-  finishes: Record<string, Record<string, SurfaceName>>;
+  /** The finish the real camera has, and what each preset changes about it. */
+  factory: Finish;
+  finishes: Record<Finish, Record<string, SurfaceName>>;
   bent: Texture;
   shade: Texture;
   /** Bounding box in millimetres. */
@@ -33,7 +35,8 @@ interface Head {
   zones: string[];
   surfaces: SurfaceName[];
   glass: GlassSpec[];
-  finishes: Record<string, Record<string, SurfaceName>>;
+  factory: Finish;
+  finishes: Record<Finish, Record<string, SurfaceName>>;
   low: [number, number, number];
   high: [number, number, number];
   vertices: number;
@@ -55,8 +58,8 @@ export async function readModel(file: ArrayBuffer): Promise<CameraModel> {
     picture(shade).then((grey) => tiles(grey, head.size)),
     picture(bent).then((grey) => tiles(grey, head.size / 2)),
   ]);
-  const { id, zones, surfaces, glass, finishes, low, high } = head;
-  return { id, zones, surfaces, glass, finishes, low, high, geometry, shade: shadeMap, bent: bentMap };
+  const { id, zones, surfaces, glass, factory, finishes, low, high } = head;
+  return { id, zones, surfaces, glass, factory, finishes, low, high, geometry, shade: shadeMap, bent: bentMap };
 }
 
 async function unpack(data: ArrayBuffer): Promise<Uint8Array> {

@@ -5,6 +5,7 @@ Measured from three photos of one camera (front, top and angle).
 """
 
 from kit import *
+from parts import edges_at, lug_eye, soft, tripod_socket
 
 ZONES = {
     "chrome": "chrome",
@@ -27,9 +28,14 @@ ZONES = {
     "frost": "frosted",
     "cover": "plastic-smooth",
     "ink": "ink-black",
+    "lensink": "ink-black",
+    "dialink": "ink-black",
     "inkred": "ink-red",
     "inkwhite": "ink-white",
 }
+
+FACTORY = "chrome"
+ROLES = {"metal": ["chrome"], "base": [], "ink": ["ink"], "skin": ["skin"], "barrel": ["lens"], "barrel-ink": ["lensink"]}
 
 F = View(centre=(960, 640), scale=10.66, distance=800, origin=(2.58, 36.4))
 
@@ -43,16 +49,13 @@ def stadium(width, depth, z, y0, y1):
     return extrude(plane * RectangleRounded(width, depth, depth / 2 - 0.02), amount=y1 - y0)
 
 
-def edges_at(part, y, tol=0.02):
-    return [e for e in part.edges() if abs(e.bounding_box().min.Y - y) < tol and abs(e.bounding_box().max.Y - y) < tol]
-
-
 def build(m):
     shell(m)
     windows(m)
     top_controls(m)
     front_controls(m)
     back(m)
+    underneath(m)
     lens(m)
 
 
@@ -96,27 +99,8 @@ def shell(m):
     m.add([top, shield], "chrome")
     shoe(m)
 
-    # Lugs for the strap: a round eye on a short post
     for side in (-1, 1):
-        at = (side * (W / 2 + 1.5), 49.3, MID)
-        eye = [(1.55, -2.2), (2.1, -2.9), (3.0, -2.75), (3.75, -1.6), (3.95, 0), (3.75, 1.6), (3.0, 2.75), (2.1, 2.9), (1.55, 2.2), (1.55, -2.2)]
-        m.turn(eye, "bright", at=at, bevel=0.5, marks=0.1, segments=40)
-        m.turn([(2.7, 0), (2.7, 2.2), (2.3, 3.2)], "bright", at=(side * (W / 2 - 1.4), 49.3, MID), axis="x" if side > 0 else "-x", bevel=0.2)
-
-
-def soft(part, edges, radius):
-    """Fillets as many of the edges as will take it."""
-    for r in (radius, radius * 0.7, radius * 0.45):
-        try:
-            return fillet(edges, r)
-        except Exception:
-            continue
-    for e in edges:
-        try:
-            part = fillet([x for x in part.edges() if (x.center() - e.center()).length < 1e-3], radius * 0.45)
-        except Exception:
-            pass
-    return part
+        lug_eye(m, (side * (W / 2 + 1.5), 49.3, MID), side)
 
 
 def housing(y0, y1):
@@ -199,10 +183,10 @@ def top_controls(m):
     ring_button(m, (x, deck, z), [(5.95, 0), (5.95, 1.0), (5.5, 1.6), (4.5, 1.75), (4.3, 1.2), (4.2, 0.5)], bevel=0.12)
     m.mesh(place(flat(disc2d(4.3)), at=(x, deck + 0.75, z), axis="y"), "white")
     dial = ticks(9, 2.6, 3.5, 0.16, start=35, sweep=110)
-    m.mesh(label(dial, (x, deck + 0.78, z - 1.6), "y"), "ink", shade="point")
-    m.mesh(label(engraved("5", 1.7), (x + 0.2, deck + 0.78, z - 0.9), "y"), "ink", shade="point")
-    m.mesh(label(engraved("10", 1.6), (x + 3.0, deck + 0.78, z - 0.3), "y", turn=20), "ink", shade="point")
-    m.mesh(label(brush([(-0.9, 1), (0, -0.9), (0.9, 1)], 0.2, smooth=False), (x, deck + 0.78, z + 2.9), "y"), "ink", shade="point")
+    m.mesh(label(dial, (x, deck + 0.78, z - 1.6), "y"), "dialink", shade="point")
+    m.mesh(label(engraved("5", 1.7), (x + 0.2, deck + 0.78, z - 0.9), "y"), "dialink", shade="point")
+    m.mesh(label(engraved("10", 1.6), (x + 3.0, deck + 0.78, z - 0.3), "y", turn=20), "dialink", shade="point")
+    m.mesh(label(brush([(-0.9, 1), (0, -0.9), (0.9, 1)], 0.2, smooth=False), (x, deck + 0.78, z + 2.9), "y"), "dialink", shade="point")
 
     # Wind lever with the shutter release in its hub
     x, z = -44.0, 5.1
@@ -229,7 +213,7 @@ def top_controls(m):
         t = math.radians(a)
         length = {1: 6.3, 2: 6.05, 3: 5.7, 4: 5.35}[len(text)]
         px, pz = x - length * math.sin(t), z + length * math.cos(t)
-        m.mesh(label(engraved(text, 1.65, 0.24, spacing=0.2), (px, deck + 5.65, pz), "y", turn=-a - 90), "ink", shade="point")
+        m.mesh(label(engraved(text, 1.65, 0.24, spacing=0.2), (px, deck + 5.65, pz), "y", turn=-a - 90), "dialink", shade="point")
     m.mesh(label(brush([(1.4, 0.5), (0.35, -0.3), (0.35, 0.6), (-1.5, -0.6)], 0.2, smooth=False), (x + 4.4, deck + 5.66, z + 3.6), "y", turn=-25), "inkred", shade="point")
     m.mesh(place(screw(1.35, height=0.25, turn=15), at=(x - 4.1, deck + 5.6, z - 2.9), axis="y"), "bright", shade="point")
 
@@ -241,13 +225,13 @@ def top_controls(m):
     else:
         ring_button(m, (x, foot, z), [(6.35, 0.9), (6.35, 7.75)], "knurl")
     ring_button(m, (x, foot, z), [(6.1, 7.6), (6.1, 7.95), (5.85, 8.2), (0, 8.2)], "turned", bevel=0.1, marks=0.9)
-    m.mesh(label(disc2d(3.55, inner=3.25), (x, foot + 8.2, z), "y"), "ink", shade="point")
+    m.mesh(label(disc2d(3.55, inner=3.25), (x, foot + 8.2, z), "y"), "dialink", shade="point")
     for side in (-1, 1):
         m.mesh(label(disc2d(0.8), (x + side * 1.75, foot + 8.21, z), "y"), "black", shade="point")
-    m.mesh(label(engraved("R", 1.9, 0.24), (x, foot + 8.2, z + 4.75), "y"), "ink", shade="point")
+    m.mesh(label(engraved("R", 1.9, 0.24), (x, foot + 8.2, z + 4.75), "y"), "dialink", shade="point")
     arrow = brush([(4.8 * math.sin(t), 4.8 * math.cos(t)) for t in np.linspace(0.45, 1.65, 8)], 0.24)
     head = brush([(3.75, 0.5), (4.75, -0.7), (5.6, 0.7)], 0.24, smooth=False)
-    m.mesh(label(arrow.union(head), (x, foot + 8.2, z), "y"), "ink", shade="point")
+    m.mesh(label(arrow.union(head), (x, foot + 8.2, z), "y"), "dialink", shade="point")
 
     engravings(m)
 
@@ -376,9 +360,9 @@ def back(m):
     asa = ["10", "16", "25", "50", "64", "100", "160", "200", "400", "800"]
     for i, t in enumerate(asa):
         a = 90 - i * 36
-        m.mesh(place(ring_text(engraved(t, 1.5, 0.2), 8.7, 0, at_angle=a), at=(x, y, z - 1.75), axis="-z"), "ink", shade="point")
-    m.mesh(place(flat(disc2d(6.4, inner=6.2)), at=(x, y, z - 1.78), axis="-z"), "ink", shade="point")
-    m.mesh(label(engraved("ASA", 1.7, 0.24), (x, y + 2.2, z - 1.76), "-z"), "ink", shade="point")
+        m.mesh(place(ring_text(engraved(t, 1.5, 0.2), 8.7, 0, at_angle=a), at=(x, y, z - 1.75), axis="-z"), "dialink", shade="point")
+    m.mesh(place(flat(disc2d(6.4, inner=6.2)), at=(x, y, z - 1.78), axis="-z"), "dialink", shade="point")
+    m.mesh(label(engraved("ASA", 1.7, 0.24), (x, y + 2.2, z - 1.76), "-z"), "dialink", shade="point")
     m.mesh(label(engraved("FILM", 1.5, 0.22), (x, y - 2.6, z - 1.76), "-z"), "inkred", shade="point")
 
     # Eyepiece and the two flash sockets
@@ -387,6 +371,21 @@ def back(m):
     for x in (17.6, 1.0):
         m.turn([(4.6, 0), (4.6, 1.4), (4.4, 1.6), (3.4, 1.7), (3.2, 1.2), (3.2, 0.6)], "turned", at=(x, 65.0, z), axis="-z", bevel=0.12)
         m.turn([(3.0, 0.2), (3.0, 1.5), (4.1, 3.2), (5.1, 4.4), (5.15, 4.7), (0, 4.8)], "frost", at=(x, 65.0, z), axis="-z", bevel=0.2)
+
+
+# -- Base plate ------------------------------------------------------------
+
+
+def underneath(m):
+    """The key that locks the base plate, below the film, and the tripod socket at the other end."""
+    tripod_socket(m, -55.5, MID, radius=6.4)
+    x, z = 53.0, MID
+    m.turn([(9.4, 0), (9.4, 0.5), (8.9, 0.9), (0, 0.9)], "turned", at=(x, 0.2, z), axis="-y", bevel=0.2)
+    handle = disc2d(7.2, inner=5.2).difference(sg.box(-9, 0.6, 9, 9)).union(sg.box(-7.2, 0.2, 7.2, 1.9))
+    m.mesh(place(slab(handle, 1.3, edge=0.35), at=(x, -0.6, z), axis="-y"), "bright")
+    m.mesh(place(screw(1.3, height=0.2, turn=20), at=(x, -0.7, z + 3.4), axis="-y"), "bright", shade="point")
+    for text, dx in (("auf", -14.5), ("zu", 13.0)):
+        m.mesh(label(engraved(text, 2.4, 0.3), (x + dx, 0, z), "-y"), "ink", shade="point")
 
 
 # -- Lens ------------------------------------------------------------------
@@ -398,7 +397,7 @@ def lens(m):
     def turn(profile, zone="lens", **options):
         m.turn(profile, zone, at=(x, y, 0), **options)
 
-    def on(mesh, zone="ink"):
+    def on(mesh, zone="lensink"):
         m.mesh(place(mesh, at=(x, y, 0)), zone, shade="point")
 
     # Mount and the scale for depth of field

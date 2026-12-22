@@ -106,7 +106,7 @@ def _line(stroke, steps):
     return points
 
 
-def engraved(text: str, height: float, stroke: float | None = None, *, spacing=0.24, width=1.0, slant=0.0, align="center", steps=7):
+def engraved(text: str, height: float, stroke: float | None = None, *, spacing=0.24, width=1.0, slant=0.0, align="center", steps=5):
     """
     A word cut with a round tool, as a flat shape centred on y = 0. height is the height
     of the capitals in mm, stroke the width of the cut (default an eighth of the height),
@@ -126,7 +126,7 @@ def engraved(text: str, height: float, stroke: float | None = None, *, spacing=0
             lines.append(sg.LineString(pts))
         x += wide * width + spacing + w / height
     total = (x - spacing - w / height) * height
-    shape = shapely.ops.unary_union([l.buffer(w / 2, 5 if steps > 5 else 3) for l in lines]) if lines else sg.Polygon()
+    shape = shapely.ops.unary_union([l.buffer(w / 2, 5 if height > 3 else 2) for l in lines]) if lines else sg.Polygon()
     if slant:
         shape = shapely.affinity.skew(shape, xs=slant, origin=(0, 0))
     return shapely.affinity.translate(shape, {"center": -total / 2, "left": 0, "right": -total}[align])

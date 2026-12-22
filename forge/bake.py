@@ -34,14 +34,23 @@ def _blocks(zone: str) -> bool:
     return not zone.startswith(("ink", "glass", "mark"))
 
 
-def _reflectances() -> dict[str, float]:
-    """How much light each surface returns, read from the table the app uses."""
+def _luminance(colour: str) -> float:
+    channels = [int(colour[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+    linear = [c / 12.92 if c < 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _returns(surfaces) -> dict[str, float]:
+    """How much light each surface returns, read from the table the app uses. "name#rrggbb" is a surface in another colour."""
     table = (HERE.parent / "src/scene/photo/surfaces.ts").read_text()
+    known = {name: (colour, rest) for name, colour, rest in re.findall(r'^  "?([\w-]+)"?: \{ colour: "#(\w{6})"(.*)\},$', table, re.M)}
     out = {}
-    for name, colour, rest in re.findall(r'^  "?([\w-]+)"?: \{ colour: "#(\w{6})"(.*)\},$', table, re.M):
-        channels = [int(colour[i : i + 2], 16) / 255 for i in (0, 2, 4)]
-        linear = [c / 12.92 if c < 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
-        out[name] = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2] + (0 if "metal: 1" in rest else 0.04)
+    for full in surfaces:
+        name, _, other = full.partition("#")
+        if name not in known:
+            raise KeyError(f"No surface called {name!r} in surfaces.ts")
+        colour, rest = known[name]
+        out[full] = _luminance(other or colour) + (0 if "metal: 1" in rest else 0.04)
     return out
 
 
@@ -259,7 +268,7 @@ def bake(model: Model, size: int, rays: int) -> dict:
     point = [p for p in model.parts if not (p.shade == "atlas" and _blocks(p.zone))]
     solid = [p for p in model.parts if _blocks(p.zone)]
     blockers = np.concatenate([p.v[p.f] for p in solid]).astype(np.float32)
-    returns = _reflectances()
+    returns = _returns(model.zones.values())
     bright = np.concatenate([np.full(len(p.f), returns[model.zones[p.zone]]) for p in solid])
     floor = float(blockers[..., 1].min())
 

@@ -111,7 +111,7 @@ export const DARK_STUDIO: Studio = {
   table: "#0c0c0e",
   boxes: [
     // Large softbox above and in front: the main light
-    { at: [-0.7, 2.7, 2.0], size: [1.9, 1.15], soft: 0.22, colour: "#fffaf4", power: 3.4 },
+    { at: [-0.7, 2.7, 2.0], size: [2.1, 1.25], soft: 0.3, colour: "#fffaf4", power: 2.5 },
     // Tall strip on the left, close to the item's side
     { at: [-3.2, 0.9, 1.1], size: [0.5, 2.0], soft: 0.3, colour: "#f1f5ff", power: 5.2 },
     // Softer strip on the right

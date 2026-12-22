@@ -132,9 +132,6 @@ class Model:
         """
         if not self._wanted(seen):
             return
-        largest = max(p[0] for p in profile)
-        if segments is None:
-            segments = int(np.clip(largest * 7, 40, 192))
         teeth = options.get("teeth")
         if teeth is not None and not self.hero:
             # From a distance knurling is a texture, not a shape
@@ -295,7 +292,12 @@ def rounded(profile, bevel: float, steps=3):
     return np.array(out)
 
 
-def lathe(profile, *, segments=128, bevel=0.15, smooth=32.0, teeth=None):
+def _sides(radius: float, off: float, least: int, most: int) -> int:
+    """How many sides a circle needs to stay within `off` millimetres of round."""
+    return int(np.clip(math.pi / math.acos(max(1 - off / radius, 0.5)), least, most))
+
+
+def lathe(profile, *, segments=None, bevel=0.15, smooth=32.0, teeth=None):
     """
     Spins an (r, z) profile about +Z. List the points so that the outside of the part
     is on the left as you walk along it: for a plain knob that is from the outer
@@ -307,10 +309,10 @@ def lathe(profile, *, segments=128, bevel=0.15, smooth=32.0, teeth=None):
     teeth = (count, depth, z0, z1[, shape]) cuts knurling into the outside between z0
     and z1. shape is "v" (sharp), "flat" (wide lands), "round" or "scallop" (few, deep).
     """
+    largest = max(q[0] for q in profile)
+    segments = segments or _sides(largest, 0.012, 28, 144)
     if _shelf and len(profile) > 1:
-        # As few sides as keep the outline within an eighth of a millimetre
-        largest = max(q[0] for q in profile)
-        segments = min(segments, int(np.clip(math.pi / math.acos(max(1 - 0.12 / largest, 0.5)), 8, 48)))
+        segments = min(segments, _sides(largest, 0.12, 8, 48))
         bevel = 0
         profile = sg.LineString([q[:2] for q in profile]).simplify(0.16).coords if len(profile) > 2 else profile
     p = rounded(profile, bevel)
@@ -523,9 +525,12 @@ def outline(path: str, height: float | None = None, width: float | None = None, 
     return shapely.affinity.affine_transform(shape, [k, 0, 0, k, -k * (x0 + x1) / 2, -k * (y0 + y1) / 2])
 
 
-def flat(shape, *, reach=None):
-    """Triangles of a flat shape in the xy plane, facing +Z. reach caps edge length for bending."""
-    if _shelf:
+def flat(shape, *, reach=None, print=True):
+    """
+    Triangles of a flat shape in the xy plane, facing +Z. reach caps edge length for bending.
+    Print too small to see is left out of the version for the rack.
+    """
+    if _shelf and print:
         x0, y0, x1, y1 = shape.bounds if not shape.is_empty else (0, 0, 0, 0)
         if min(x1 - x0, y1 - y0) < 1.75 and max(x1 - x0, y1 - y0) < 26:
             shape = sg.Polygon()
@@ -676,7 +681,7 @@ def slab(shape, thick: float, *, edge=0.15, steps=2):
             size = np.linalg.norm(normal, axis=1)
             good = size > 1e-10
             out.append(_soften(quads[good], normal[good] / size[good][:, None], 50))
-        top = flat(poly.buffer(-edge, join_style=2) if edge else poly)
+        top = flat(poly.buffer(-edge, join_style=2) if edge else poly, print=False)
         if len(top[2]):
             out.append((top[0] + [0, 0, thick], top[1], top[2]))
     return merge(out)
@@ -695,15 +700,15 @@ def screw(radius: float, *, height=0.35, slot=True, cross=False, turn=30.0, coun
     if _shelf:
         return lathe([(radius, 0), (radius, height), (0, height + dome)], segments=8, bevel=0, smooth=60)
     wide = radius * width
-    disc = sg.Point(0, 0).buffer(radius, 24)
+    disc = sg.Point(0, 0).buffer(radius, 9)
     bar = sg.box(-radius * 1.2, -wide / 2, radius * 1.2, wide / 2)
     cut = shapely.ops.unary_union([bar, shapely.affinity.rotate(bar, 90)]).intersection(sg.Point(0, 0).buffer(radius * 0.62)) if cross else bar
     cut = shapely.affinity.rotate(cut, turn, origin=(0, 0))
     head = disc.difference(cut) if slot or cross else disc
     top = height * 0.35 if countersunk else height
-    v, n, f = slab(shapely.segmentize(head, radius * 0.25) if dome else head, top, edge=min(0.12, top * 0.5))
+    v, n, f = slab(shapely.segmentize(head, radius * 0.5) if dome else head, top, edge=min(0.12, top * 0.5), steps=1)
     if dome:
-        v, f = _divide(v, f, radius * 0.3)
+        v, f = _divide(v, f, radius * 0.5)
         r2 = np.minimum((v[:, :2] ** 2).sum(1) / radius**2, 1)
         high = v[:, 2] > top - 1e-6
         # Normals of the curved top; walls of the slot keep theirs
@@ -716,7 +721,7 @@ def screw(radius: float, *, height=0.35, slot=True, cross=False, turn=30.0, coun
         flat_top[np.unique(f[(high[f]).all(1)])] = True
         n = np.where((flat_top & (full[:, 2] > 0.9))[:, None], up, full)
     parts = [(v, n, f)]
-    floor = flat(sg.Point(0, 0).buffer(radius * 0.96, 24))
+    floor = flat(sg.Point(0, 0).buffer(radius * 0.96, 6), print=False)
     parts.append((floor[0] + [0, 0, top * 0.25], floor[1], floor[2]))
     return merge(parts)
 

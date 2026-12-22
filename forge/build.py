@@ -16,6 +16,39 @@ from kit import HERE, Model
 
 OUT = HERE.parent / "public" / "models"
 
+LEATHER = {"tan": "#8f5729", "oxblood": "#6b1f28", "forest": "#23493a", "navy": "#223f6d"}
+
+
+def finishes(module) -> dict[str, dict[str, str]]:
+    """
+    What the app's finish presets change on this camera. The module says which finish the real
+    one has (FACTORY) and which zones play which part (ROLES): "metal" for plated or painted
+    plates, "base" for those that stay black on a two-tone, "ink" for lettering on them, "skin"
+    for the covering, "barrel" and "barrel-ink" for the lens. FINISHES overrides single zones.
+    """
+    roles, zones = getattr(module, "ROLES", {}), module.ZONES
+    black, silver = getattr(module, "BLACK", "enamel-new"), getattr(module, "SILVER", "chrome")
+    factory = getattr(module, "FACTORY", "chrome")
+    skin = {z: zones[z].partition("#")[0] for z in roles.get("skin", ())}
+
+    def paint(**surfaces):
+        return {z: s for role, s in surfaces.items() for z in roles.get(role.replace("_", "-"), ())}
+
+    bright = paint(metal=silver, base=silver, ink="ink-black")
+    out = {
+        "black": paint(metal=black, base=black, ink="ink-white", barrel="anodised", barrel_ink="ink-white") | skin,
+        "chrome": bright | skin,
+        "two-tone": paint(metal=silver, base=black, ink="ink-black") | skin,
+        **{name: bright | {z: s + colour for z, s in skin.items()} for name, colour in LEATHER.items()},
+    }
+    out[factory] = {}
+    for name, changes in getattr(module, "FINISHES", {}).items():
+        out[name] |= changes
+    unknown = {z for changes in out.values() for z in changes} - set(zones)
+    if unknown:
+        raise KeyError(f"Finishes name zones that do not exist: {sorted(unknown)}")
+    return {name: {z: s for z, s in changes.items() if zones[z] != s} for name, changes in out.items()}
+
 
 def build(name: str, draft=False, out=OUT):
     module = importlib.import_module(f"cameras.{name.replace('-', '_')}")
@@ -35,7 +68,8 @@ def build(name: str, draft=False, out=OUT):
                 dict(at=[float(x) for x in g.at], radius=g.radius, axis=g.axis, bulge=g.bulge, depth=g.depth, iris=g.iris, blades=g.blades, coats=list(g.coats), strength=g.strength)
                 for g in model.glass
             ],
-            finishes=getattr(module, "FINISHES", {}),
+            factory=getattr(module, "FACTORY", "chrome"),
+            finishes=finishes(module),
         )
         path = out / f"{name}.{detail}.cam"
         info = write(path, baked, meta)

@@ -107,5 +107,12 @@ export const SURFACES = {
   "enamel-white": { colour: "#e8e6df", rough: 0.4, coat: 1, coatRough: 0.12 },
 } satisfies Record<string, Surface>;
 
-export type SurfaceName = keyof typeof SURFACES;
-export const surface = (name: SurfaceName): Surface => SURFACES[name];
+type Named = keyof typeof SURFACES;
+/** A surface from the table, or the same one in another colour: "leather#8f5729". */
+export type SurfaceName = Named | `${Named}#${string}`;
+
+export function surface(name: SurfaceName): Surface {
+  const at = name.indexOf("#");
+  if (at < 0) return SURFACES[name as Named];
+  return { ...SURFACES[name.slice(0, at) as Named], colour: name.slice(at) };
+}
