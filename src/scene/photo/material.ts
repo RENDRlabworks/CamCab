@@ -1,0 +1,372 @@
+import { Color, DataTexture, Matrix3, ShaderMaterial, Texture, Vector3, Vector4 } from "three";
+import { GLASS_GLSL } from "./glass";
+import { GRAINS, surface, type Surface, type SurfaceName } from "./surfaces";
+
+/** Most zones and lenses one model can have. The shader sizes its tables by these. */
+export const MAX_ZONES = 40;
+export const MAX_GLASS = 4;
+
+/** A round lens as the model file describes it, in millimetres. */
+export interface GlassSpec {
+  at: [number, number, number];
+  radius: number;
+  axis: "z" | "y";
+  bulge: number;
+  depth: number;
+  iris: number;
+  blades: number;
+  coats: string[];
+  strength: number;
+}
+
+/** The light an item is seen in. One object is shared by every material on stage. */
+export const light = {
+  uEnv: { value: null as Texture | null },
+  uEnvTop: { value: 5 },
+  uEnvPower: { value: 1 },
+  /** Reflections of the two accent lights behind a lifted item. */
+  uGel: { value: null as Texture | null },
+  uGelTop: { value: 4 },
+  uGrain: { value: null as Texture | null },
+};
+
+const blank = (r: number, g: number, b: number, a: number) => {
+  const t = new DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+};
+const OPEN = blank(128, 128, 255, 255);
+const LIT = blank(255, 0, 80, 255);
+
+/** How far away the studio is, in mm. Being finite, it draws gradients across flat faces. */
+const ROOM = 700;
+
+const vertexShader = /* glsl */ `
+precision highp float;
+in vec4 _zone;
+in vec4 _turn;
+uniform vec4 uA[${MAX_ZONES}];
+uniform vec4 uB[${MAX_ZONES}];
+uniform vec4 uC[${MAX_ZONES}];
+uniform mat3 uSpin;
+out vec3 vModel;
+out vec3 vNormal;
+out vec3 vWorld;
+out vec4 vTurn;
+out vec2 vUv;
+out vec2 vOpen;
+flat out vec4 fA;
+flat out vec4 fB;
+flat out vec4 fC;
+
+void main() {
+  int zone = int(_zone.x * 255.0 + 0.5);
+  fA = uA[zone];
+  fB = uB[zone];
+  fC = uC[zone];
+  vOpen = _zone.yz;
+  vUv = uv;
+  vModel = position;
+  vNormal = normal;
+  vTurn = _turn;
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vWorld = world.xyz;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}
+`;
+
+const fragmentShader = /* glsl */ `
+precision highp float;
+precision highp int;
+precision highp sampler2DArray;
+in vec3 vModel;
+in vec3 vNormal;
+in vec3 vWorld;
+in vec4 vTurn;
+in vec2 vUv;
+in vec2 vOpen;
+flat in vec4 fA; // colour, roughness
+flat in vec4 fB; // metal, coat, coat roughness, wear
+flat in vec4 fC; // pattern layer, repeat in mm, bump, kind
+uniform samplerCube uEnv;
+uniform float uEnvTop;
+uniform float uEnvPower;
+uniform mat3 uSpin;
+uniform sampler2D uBent;  // direction of open sky
+uniform sampler2D uShade; // how open it is, how exposed the edges are, how bright the parts around it
+uniform vec3 uMiddle;
+#ifdef HERO
+uniform samplerCube uGel;
+uniform float uGelTop;
+uniform float uGlow;
+#endif
+uniform sampler2DArray uGrain;
+#include <common>
+#ifdef SHELF
+uniform float uGrounded;
+POOL
+#endif
+
+float pow5(float x) { float y = x * x; return y * y * x; }
+float lodOf(float rough, float top) { return top * rough * (2.0 - rough); }
+
+vec3 vRoom; // where this point stands in the studio
+vec3 radiance(vec3 dir, float rough) {
+  return textureLod(uEnv, dir + vRoom, lodOf(rough, uEnvTop)).rgb * uEnvPower;
+}
+vec3 irradiance(vec3 n) { return textureLod(uEnv, n, uEnvTop).rgb * uEnvPower; }
+
+/** How much of a reflection escapes, given the cone of open sky around \`bent\`. */
+float escape(vec3 r, vec3 bent, float open, float rough) {
+  float cone = acos(sqrt(clamp(1.0 - open, 0.0, 1.0)));
+  float lobe = mix(0.12, 0.95, rough);
+  float off = acos(clamp(dot(r, bent), -1.0, 1.0));
+  float seen = smoothstep(cone + lobe, cone - lobe, off);
+  return mix(seen, 1.0, smoothstep(0.82, 0.985, open));
+}
+
+/** Share of light a rough surface returns, as a scale and an offset for its base reflection. */
+vec2 returned(float rough, float nv) {
+  vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+  float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+  return vec2(-1.04, 1.04) * a + r.zw;
+}
+
+${GLASS_GLSL}
+
+void main() {
+  vec3 nModel = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+  vec3 toEye = normalize(cameraPosition - vWorld);
+  vec3 colour = fA.rgb;
+  float rough = fA.a;
+  float metal = fB.x;
+  float coat = fB.y;
+  float coatRough = fB.z;
+
+  vRoom = uSpin * (vModel - uMiddle) / ${ROOM.toFixed(1)};
+
+  vec3 baked = texture(uShade, vUv).rgb;
+  vec3 bentModel = normalize(texture(uBent, vUv).xyz * 2.0 - 1.0 + nModel * 0.001);
+  float open = baked.x;
+  float bounce = baked.z;
+  if (vOpen.x < 0.999) {
+    open = vOpen.x;
+    bounce = vOpen.y;
+    bentModel = nModel;
+  }
+  float shut = 1.0;
+
+  vec3 flatModel = nModel;
+  float slow = 0.5;
+  if (fC.x > -0.5) {
+    vec3 q = vModel / fC.y;
+    vec3 slope;
+    float high;
+#ifdef HERO
+    // Read the pattern from the side the surface faces, with a quick hand-over between sides
+    vec3 w = pow(abs(nModel), vec3(9.0));
+    w /= w.x + w.y + w.z;
+    vec4 gx = texture(uGrain, vec3(q.zy, fC.x));
+    vec4 gy = texture(uGrain, vec3(q.xz, fC.x));
+    vec4 gz = texture(uGrain, vec3(q.xy, fC.x));
+    vec2 sx = (gx.xy - 0.5) * 4.0, sy = (gy.xy - 0.5) * 4.0, sz = (gz.xy - 0.5) * 4.0;
+    slope = w.x * vec3(0.0, sx.y, sx.x) + w.y * vec3(sy.x, 0.0, sy.y) + w.z * vec3(sz.xy, 0.0);
+    high = w.x * gx.z + w.y * gy.z + w.z * gz.z;
+    slow = w.x * gx.w + w.y * gy.w + w.z * gz.w;
+#else
+    // On the shelf a pebble is two pixels wide, so the main side alone will do
+    vec3 side = abs(nModel);
+    bool alongX = side.x > max(side.y, side.z);
+    bool alongY = !alongX && side.y > side.z;
+    vec4 g = texture(uGrain, vec3(alongX ? q.zy : alongY ? q.xz : q.xy, fC.x));
+    vec2 s = (g.xy - 0.5) * 4.0;
+    slope = alongX ? vec3(0.0, s.y, s.x) : alongY ? vec3(s.x, 0.0, s.y) : vec3(s, 0.0);
+    high = g.z;
+    slow = g.w;
+#endif
+    slope -= nModel * dot(slope, nModel);
+    nModel = normalize(nModel - slope * fC.z);
+    if (metal < 0.5) {
+      // Creases hold less light and stay matt, raised parts are rubbed a little shinier
+      shut = mix(1.0, smoothstep(0.02, 0.7, high), 0.86 * min(fC.z, 1.0));
+      rough = clamp(rough + (0.5 - high) * 0.16, 0.05, 1.0);
+    } else {
+      colour *= mix(0.66, 1.0, high);
+    }
+  }
+#ifdef HERO
+  else {
+    vec3 q = vModel / 41.0;
+    slow = texture(uGrain, vec3(q.xy + q.z, 0.0)).w;
+  }
+  // Handling: a slow, uneven sheen, stronger on paint and glass than on metal
+  float smudge = slow - 0.5;
+  rough = clamp(rough + smudge * mix(0.13, 0.035, metal), 0.03, 1.0);
+  coatRough = clamp(coatRough + smudge * 0.12, 0.02, 1.0);
+
+  if (fB.w > 0.0) {
+    // Paint goes first on edges that are touched
+    float edge = baked.y;
+    float nick = texture(uGrain, vec3(vModel.xy / 17.0 + vModel.z / 13.0, 1.0)).w * 0.7 + slow * 0.5;
+    float bare = smoothstep(0.62, 0.86, edge + (nick - 0.6) * 0.9) * fB.w;
+    colour = mix(colour, vec3(0.62, 0.46, 0.24), bare);
+    metal = mix(metal, 1.0, bare);
+    rough = mix(rough, 0.34, bare);
+    coat *= 1.0 - bare;
+  }
+#endif
+
+  // A tight bend inside one pixel shows many directions at once, so it looks rougher
+  vec3 bx = dFdx(vNormal), by = dFdy(vNormal);
+  float bend = min(0.5 * (dot(bx, bx) + dot(by, by)), 0.2);
+  rough = sqrt(sqrt(min(rough * rough * rough * rough + bend, 1.0)));
+  coatRough = sqrt(sqrt(min(coatRough * coatRough * coatRough * coatRough + bend, 1.0)));
+
+  vec3 n = normalize(uSpin * nModel);
+  vec3 flatN = normalize(uSpin * flatModel);
+  vec3 bent = normalize(uSpin * bentModel);
+  float nv = clamp(dot(n, toEye), 0.02, 1.0);
+  vec3 outLight;
+
+  if (fC.w > 9.5) {
+    outLight = lookInside(int(fC.w - 9.5), flatModel, flatN, toEye);
+  } else {
+    vec3 r = reflect(-toEye, n);
+    r = normalize(mix(r, n, pow4(rough)));
+    // Bumps must not reflect what lies behind the surface
+    float horizon = clamp(1.0 + 1.4 * dot(r, flatN), 0.0, 1.0);
+    vec3 f0 = mix(vec3(0.04), colour, metal);
+    vec2 fab = returned(rough, nv);
+    vec3 spec = f0 * fab.x + fab.y;
+    // Light that bounces more than once between the facets of rough metal
+    spec *= 1.0 + f0 * (1.0 / max(fab.x + fab.y, 0.05) - 1.0) * metal;
+    float seen = escape(r, bent, open, rough) * horizon * horizon;
+    // Where a part is in the way, it is seen instead of the studio
+    vec3 near = irradiance(normalize(n + bent)) * bounce * open;
+    vec3 image = mix(near, radiance(r, rough), seen);
+#ifdef HERO
+    float turned = (vTurn.w * 255.0 - 128.0) / 127.0;
+    if (turned > 0.02 && metal > 0.05) {
+      // A lathe leaves fine rings. Their walls tilt both ways, which smears reflections across them
+      vec3 along = normalize(uSpin * (vTurn.xyz * 2.0 - 1.0));
+      vec3 across = normalize(cross(along, n)) * turned;
+      float wide = min(rough + 0.16 * turned, 0.6);
+      image *= 0.34;
+      for (int i = 0; i < 4; i++) {
+        float t = i < 2 ? (i == 0 ? -0.13 : 0.13) : (i == 2 ? -0.32 : 0.32);
+        vec3 ri = reflect(-toEye, normalize(n + across * t));
+        image += mix(near, radiance(ri, wide), escape(ri, bent, open, wide)) * (i < 2 ? 0.21 : 0.12);
+      }
+    }
+#endif
+    vec3 mirror = image * spec * shut;
+    vec3 body = (irradiance(normalize(mix(n, bent, 0.6))) * open + near * (1.0 - open)) * colour * (1.0 - metal) * shut;
+#ifdef HERO
+    if (uGlow > 0.001) {
+      mirror += textureLod(uGel, r, lodOf(rough, uGelTop)).rgb * spec * seen * uGlow;
+      body += textureLod(uGel, n, uGelTop).rgb * colour * (1.0 - metal) * open * uGlow;
+    }
+#endif
+    outLight = body + mirror;
+    if (coat > 0.0) {
+      vec3 rc = reflect(-toEye, flatN);
+      float nvc = clamp(dot(flatN, toEye), 0.0, 1.0);
+      float fresnel = (0.04 + 0.96 * pow5(1.0 - nvc)) * coat;
+      float seenCoat = mix(0.04, 1.0, escape(rc, bent, open, coatRough));
+      vec3 gloss = radiance(rc, coatRough) * seenCoat;
+#ifdef HERO
+      if (uGlow > 0.001) gloss += textureLod(uGel, rc, lodOf(coatRough, uGelTop)).rgb * uGlow * seenCoat;
+#endif
+      outLight = outLight * (1.0 - fresnel) + gloss * fresnel;
+    }
+    if (fC.w > 0.5) {
+      // Seen through a pane: its two faces reflect the studio, the inner one tinted by a coating
+      vec3 eye = transpose(uSpin) * toEye;
+      vec3 pane = uSpin * (fC.w > 1.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, eye.z > 0.0 ? 1.0 : -1.0));
+      float across = clamp(dot(pane, toEye), 0.0, 1.0);
+      float share = 0.04 + 0.96 * pow5(1.0 - across);
+      vec3 first = radiance(reflect(-toEye, pane), 0.04);
+      vec3 second = radiance(reflect(-toEye, normalize(pane + uSpin * vec3(0.02, 0.03, 0.02))), 0.05);
+      outLight = outLight * (1.0 - share) + first * share + second * vec3(0.014, 0.011, 0.018);
+    }
+  }
+
+#ifdef SHELF
+  float contact = mix(0.5, 1.0, smoothstep(-2.0, 26.0, vModel.y));
+  outLight *= mix(1.0, contact * poolLight(), uGrounded);
+#endif
+  gl_FragColor = vec4(outLight, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+
+`;
+
+/**
+ * One material for a whole camera. Every vertex carries the number of its zone, and
+ * three small tables say what each zone is made of, so a model draws in one call and
+ * a new finish is only a new table.
+ *
+ * It is lit by reflections alone, the way a product is lit by softboxes. Baked
+ * directions of open sky give soft shadows that stay right while the item turns.
+ */
+export class PhotoMaterial extends ShaderMaterial {
+  private readonly tables: Record<"a" | "b" | "c", Vector4[]>;
+
+  constructor(readonly detail: "hero" | "shelf", poolGlsl = "") {
+    const table = () => Array.from({ length: MAX_ZONES }, () => new Vector4());
+    const tables = { a: table(), b: table(), c: table() };
+    super({
+      vertexShader,
+      fragmentShader: fragmentShader.replace("POOL", poolGlsl),
+      defines: detail === "hero" ? { HERO: "" } : { SHELF: "" },
+      uniforms: {
+        ...light,
+        uA: { value: tables.a },
+        uB: { value: tables.b },
+        uC: { value: tables.c },
+        uSpin: { value: new Matrix3() },
+        uBent: { value: OPEN },
+        uShade: { value: LIT },
+        uMiddle: { value: new Vector3() },
+        uGlow: { value: 0 },
+        uGrounded: { value: 1 },
+        uGlassA: { value: Array.from({ length: MAX_GLASS }, () => new Vector4()) },
+        uGlassB: { value: Array.from({ length: MAX_GLASS }, () => new Vector4()) },
+        uCoats: { value: Array.from({ length: MAX_GLASS * 3 }, () => new Vector4()) },
+      },
+    });
+    this.tables = tables;
+  }
+
+  /** Points the material at one model: what its zones are made of, its lenses and its baked light. */
+  dress(zones: SurfaceName[], glass: GlassSpec[], baked: { bent: Texture | null; shade: Texture | null; middle?: Vector3 }) {
+    zones.forEach((name, i) => this.setZone(i, surface(name), zoneGlass(name, zones, i)));
+    glass.slice(0, MAX_GLASS).forEach((g, i) => {
+      this.uniforms.uGlassA.value[i].set(...g.at, g.radius);
+      this.uniforms.uGlassB.value[i].set(g.bulge / g.radius, g.depth / g.radius, g.iris / g.radius, g.axis === "y" ? -g.blades : g.blades);
+      for (let k = 0; k < 3; k++) {
+        const c = scratch.set(g.coats[k] ?? "#7a72a8");
+        this.uniforms.uCoats.value[i * 3 + k].set(c.r, c.g, c.b, g.strength);
+      }
+    });
+    this.uniforms.uBent.value = baked.bent ?? OPEN;
+    this.uniforms.uShade.value = baked.shade ?? LIT;
+    if (baked.middle) this.uniforms.uMiddle.value.copy(baked.middle);
+  }
+
+  setZone(i: number, s: Surface, glassIndex = -1) {
+    const c = scratch.set(s.colour);
+    this.tables.a[i].set(c.r, c.g, c.b, s.rough);
+    this.tables.b[i].set(s.metal ?? 0, s.coat ?? 0, s.coatRough ?? 0.2, s.wear ?? 0);
+    const kind = s.kind === "glass" ? 10 + glassIndex : s.kind === "behind" ? 1 : s.kind === "under" ? 2 : 0;
+    this.tables.c[i].set(s.grain ? GRAINS.indexOf(s.grain) : -1, s.tile ?? 20, s.bump ?? 0, kind);
+  }
+}
+
+const scratch = new Color();
+
+/** Lenses are numbered in the order their zones appear. */
+function zoneGlass(name: SurfaceName, zones: SurfaceName[], index: number) {
+  return name === "glass" ? zones.slice(0, index).filter((z) => z === "glass").length : -1;
+}

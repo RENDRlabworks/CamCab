@@ -1,0 +1,10 @@
+build123d==0.15.0
+embreex
+fonttools
+mapbox-earcut
+numba
+numpy
+pillow
+scipy
+shapely
+xatlas

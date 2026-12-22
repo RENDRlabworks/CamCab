@@ -42,3 +42,6 @@ next-env.d.ts
 
 # local env example is safe to commit
 !.env.example
+
+# python
+__pycache__/
