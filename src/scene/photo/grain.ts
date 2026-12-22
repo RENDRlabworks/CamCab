@@ -53,6 +53,8 @@ interface Recipe {
   soft: number;
   /** Pin holes where folds meet. */
   holes?: number;
+  /** How dark the folds are, 1 if left out. */
+  dark?: number;
   /** Tiny dark pits, as metal gets with age. */
   pits?: number;
   /** Not pads at all but cloth: threads both ways, with a small pyramid on every crossing of the grid. */
@@ -72,8 +74,8 @@ const RECIPES: Record<Grain, Recipe> = {
   dimple: { cells: [27, 34], jitter: 0.9, warp: 0.5, sharp: 3.6, fold: 0.4, swell: 0.2, merge: 0.8, lying: 0.3, broken: 0.9, wrinkle: 0.16, relief: 0.34, soft: 2, holes: 1.5 },
   // Rough leatherette: a loose grid of lumps between upright furrows
   bark: { cells: [24, 25], jitter: 0.4, warp: 1.1, sharp: 3, fold: 0.4, swell: 0.42, merge: 0.5, lying: -0.5, broken: 0.5, wrinkle: 0.7, relief: 0.32, soft: 1.9, holes: 0.5 },
-  // Flat islands with a net of thin creases, long ones lying down and short ones standing
-  crease: { cells: [17, 34], jitter: 0.95, warp: 1.1, sharp: 5.5, fold: 0.85, swell: 0.12, merge: 0.7, lying: 0.1, broken: 0.75, wrinkle: 0.24, relief: 0.28, soft: 1.8, holes: 0.3 },
+  // Soft leather of later cameras: low, stretched pads that catch the light on their upper edge
+  crease: { cells: [16, 27], jitter: 0.95, warp: 0.95, sharp: 3, fold: 0.34, swell: 0.55, merge: 0.65, lying: 0, broken: 0.65, wrinkle: 0.4, relief: 0.24, soft: 2.3, holes: 0.2, dark: 0.3 },
   // Small upright pads side by side
   stroke: { cells: [50, 26], jitter: 0.85, warp: 0.6, sharp: 3.4, fold: 0.45, swell: 0.36, merge: 0.45, lying: -0.3, broken: 0.4, wrinkle: 0.24, relief: 0.36, soft: 1.8, holes: 0.3 },
   weave: { cells: [12, 11], jitter: 0, warp: 0, sharp: 1, fold: 0, swell: 0, merge: 0, lying: 0, broken: 0, wrinkle: 0, relief: 0.5, soft: 1.5, cloth: true },
@@ -93,7 +95,7 @@ const heightShader = /* glsl */ `${COMMON}
 in vec2 vUv;
 out vec4 outColor;
 uniform vec2 uCells;
-uniform float uJitter, uWarp, uSharp, uFold, uSwell, uMerge, uLying, uBroken, uWrinkle, uSeed, uHoles, uPits, uCloth;
+uniform float uJitter, uWarp, uSharp, uFold, uSwell, uMerge, uLying, uBroken, uWrinkle, uSeed, uHoles, uDark, uPits, uCloth;
 
 uint mixBits(uint h) {
   h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
@@ -175,7 +177,7 @@ void main() {
   float fold = pad.x * there;
   float h = 0.86 - uFold * fold - uSwell * pad.y * mix(0.6, 1.0, there) + 0.14 * (pad.z - 0.5) + uWrinkle * (ripple - 0.5) - 0.7 * hole;
   // The deeper, the less light gets there
-  float shade = 0.42 * smoothstep(0.4, -0.6, h);
+  float shade = 0.42 * uDark * smoothstep(0.4, -0.6, h);
   float slow = noise(vUv * 5.0, ivec2(5), 31) * 0.5 + noise(vUv * 11.0, ivec2(11), 32) * 0.3 + noise(vUv * 27.0, ivec2(27), 33) * 0.2;
   if (uPits > 0.0) {
     // Specks gather in loose clouds
@@ -254,7 +256,7 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
       depthWrite: false,
       uniforms: Object.fromEntries(Object.entries(uniforms).map(([name, value]) => [name, { value }])),
     });
-  const first = draw(heightShader, { uCells: new Vector2(), uJitter: 0, uWarp: 0, uSharp: 0, uFold: 0, uSwell: 0, uMerge: 0, uLying: 0, uBroken: 0, uWrinkle: 0, uSeed: 0, uHoles: 0, uPits: 0, uCloth: 0 });
+  const first = draw(heightShader, { uCells: new Vector2(), uJitter: 0, uWarp: 0, uSharp: 0, uFold: 0, uSwell: 0, uMerge: 0, uLying: 0, uBroken: 0, uWrinkle: 0, uSeed: 0, uHoles: 0, uDark: 1, uPits: 0, uCloth: 0 });
   const second = draw(slopeShader, { uHeight: height.texture, uScale: new Vector2(), uSoft: 1 });
   const quad = new Mesh(new PlaneGeometry(2, 2), first);
   quad.frustumCulled = false;
@@ -273,6 +275,7 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
     a.uLying.value = r.lying;
     a.uBroken.value = r.broken;
     a.uHoles.value = r.holes ?? 0;
+    a.uDark.value = r.dark ?? 1;
     a.uWrinkle.value = r.wrinkle;
     a.uSeed.value = layer + 1;
     a.uPits.value = r.pits ?? 0;
