@@ -233,8 +233,9 @@ export const useStore = create<Store>((set, get) => {
 
       const photoStamp = get().photoStamp + 1;
       if (existing) {
-        set({ entries, photoStamp, ...arrive({ name: "record", id: entry.id }, entries) });
-        leave(1);
+        // Without a draft a second tap on Save does nothing while history steps back
+        set({ entries, photoStamp, draft: null, detail: null });
+        get().back();
       } else {
         set({ entries, photoStamp, ...arrive(RACK), landing: entry.id });
         unsaved = null;

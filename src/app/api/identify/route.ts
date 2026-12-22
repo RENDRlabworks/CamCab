@@ -1,11 +1,32 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaStandardSchemaOutputFormat } from "@anthropic-ai/sdk/helpers/beta/standard-schema";
-import { FIRST_CAMERA_YEAR, MAX_NAME_LENGTH } from "@/lib/catalogue";
-import { identifyRequest, identifyResult, type Identified } from "@/lib/identify";
+import { z } from "zod";
+import { FINISHES, FIRST_CAMERA_YEAR, MAX_NAME_LENGTH, TEMPLATES } from "@/lib/catalogue";
+import type { Identified } from "@/lib/identify";
 
 export const maxDuration = 60;
 
 const MODEL = "claude-opus-5-6";
+
+const identifyRequest = z
+  .object({
+    /** JPEG or WebP data URL. The form sends at most 1568px, well under the limit. */
+    photo: z
+      .string()
+      .max(4_000_000)
+      .regex(/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/]+=*$/)
+      .nullable(),
+    name: z.string().trim().max(MAX_NAME_LENGTH * 2),
+  })
+  .refine((r) => r.photo !== null || r.name.length > 0);
+
+const identifyResult = z.object({
+  make: z.string().nullable(),
+  model: z.string().nullable(),
+  year: z.number().int().nullable(),
+  template: z.enum(TEMPLATES).nullable(),
+  finish: z.enum(FINISHES).nullable(),
+}) satisfies z.ZodType<Identified>;
 
 const SYSTEM = `You identify cameras and lenses for a collector's personal catalogue. You get a photo, a typed name, or both, and return the details of the one main item.
 

@@ -57,7 +57,7 @@ function useSubject(): (Look & { id: string | null }) | null {
   const id = current.name === "rack" ? null : current.id;
   const entry = useEntry(id);
   if (current.name === "rack") return null;
-  const look = current.name === "form" ? draft : entry;
+  const look = (current.name === "form" && draft) || entry;
   return look ? { id, template: look.template, finish: look.finish, size: look.size } : null;
 }
 
