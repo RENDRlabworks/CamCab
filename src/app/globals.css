@@ -64,6 +64,12 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  /* Phones hide scrollbars by themselves. This is for a desktop browser. */
+  * {
+    scrollbar-color: color-mix(in srgb, var(--foreground) 24%, transparent) transparent;
+    scrollbar-width: thin;
+  }
+
   html,
   body {
     height: 100%;

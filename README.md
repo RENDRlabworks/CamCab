@@ -46,4 +46,4 @@ On an iPhone, add CamCab to the Home Screen before you start adding items. Safar
 | `src/components` | The page over the scene: rack list, record, photo, form |
 | `src/app` | Page, theme tokens, icons, the AI route |
 
-The scene draws only when something moves. Each item is one mesh and one draw call, about 2,000 triangles on the shelf and up to 12,000 when lifted.
+The scene draws only when something moves. Each item is one mesh and one draw call, 1,700 to 2,700 triangles on the shelf and up to 12,400 when lifted.
