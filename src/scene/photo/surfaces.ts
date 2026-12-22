@@ -69,15 +69,15 @@ export const SURFACES = {
 
   // Coverings
   /** Leica: hard rubber with swollen pebbles. */
-  vulcanite: { colour: "#141517", rough: 0.45, grain: "shark", tile: 34, bump: 1.1 },
+  vulcanite: { colour: "#15181b", rough: 0.4, grain: "shark", tile: 34, bump: 0.95 },
   /** Swollen pebbles, as on the twin lens reflexes. */
-  pebbled: { colour: "#17181b", rough: 0.52, grain: "pebble", tile: 32, bump: 1.1 },
+  pebbled: { colour: "#17181b", rough: 0.46, grain: "pebble", tile: 32, bump: 1.1 },
   /** Real leather with a net of fine creases. */
-  leather: { colour: "#17191b", rough: 0.52, grain: "hide", tile: 28, bump: 1 },
+  leather: { colour: "#17191b", rough: 0.46, grain: "hide", tile: 28, bump: 1 },
   /** Moulded leatherette, small and even. */
-  leatherette: { colour: "#17191c", rough: 0.52, grain: "fine", tile: 22, bump: 1 },
+  leatherette: { colour: "#17191c", rough: 0.46, grain: "fine", tile: 22, bump: 1 },
   /** Older leatherette with low bumps and pin holes. */
-  dimpled: { colour: "#17181b", rough: 0.52, grain: "dimple", tile: 24, bump: 1 },
+  dimpled: { colour: "#17181b", rough: 0.46, grain: "dimple", tile: 24, bump: 1 },
   /** Rough leatherette with upright furrows, as on Pentax. */
   bark: { colour: "#1c1f21", rough: 0.5, grain: "bark", tile: 26, bump: 1.1 },
   /** Flat covering with thin creases both ways, as on later Leicas and the Minolta SR-T. */
@@ -91,11 +91,11 @@ export const SURFACES = {
   glass: { colour: "#050507", rough: 0.03, coat: 1, coatRough: 0.02, kind: "glass" },
   window: { colour: "#0b0d10", rough: 0.4, kind: "behind" },
   "window-frame": { colour: "#2c2c26", rough: 0.5, kind: "behind" },
-  "window-eye": { colour: "#b9beb6", rough: 0.6, kind: "behind" },
+  "window-eye": { colour: "#aab6c1", rough: 0.6, kind: "behind" },
   "window-gold": { colour: "#6b4a20", rough: 0.4, kind: "behind" },
   "window-blue": { colour: "#101c33", rough: 0.3, kind: "behind" },
   "window-green": { colour: "#0f2a20", rough: 0.3, kind: "behind" },
-  frosted: { colour: "#666c73", rough: 0.5, kind: "behind" },
+  frosted: { colour: "#3d4247", rough: 0.5, kind: "behind" },
   /** White reflector or diffuser behind a clear cover, as in a flash. */
   flash: { colour: "#c9cccb", rough: 0.32, metal: 0.25, kind: "behind" },
   "dial-white": { colour: "#d9d7cf", rough: 0.6, kind: "under" },

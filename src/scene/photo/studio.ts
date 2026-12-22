@@ -137,7 +137,7 @@ export const DARK_STUDIO: Studio = {
  */
 export const LIGHT_STUDIO: Studio = {
   top: "#ececec",
-  horizon: "#dcdcdd",
+  horizon: "#e6e6e8",
   table: "#e6e6e7",
   gap: 0.5,
   boxes: [
@@ -146,11 +146,14 @@ export const LIGHT_STUDIO: Studio = {
     { at: [-3.2, 1.0, 1.0], size: [0.55, 2.0], soft: 0.35, colour: "#fbfcff", power: 1.2 },
     { at: [3.3, 1.0, 0.8], size: [0.55, 1.9], soft: 0.4, colour: "#fffdfa", power: 1.0 },
     { at: [-1.6, -0.7, 2.9], size: [1.0, 0.8], soft: 0.9, colour: "#fbfcff", power: 0.45 },
+    // Brighter on one side of the camera than on the other, so flat fronts show a gradient
+    { at: [-1.6, 0.4, 2.9], size: [1.15, 1.5], soft: 0.9, colour: "#fbfcff", power: 0.62 },
+    { at: [1.5, 0.1, 2.9], size: [1.0, 1.4], soft: 0.9, colour: "#000", power: -0.32 },
     { at: [0.4, 2.8, -2.4], size: [2.4, 0.8], soft: 0.4, colour: "#ffffff", power: 0.6 },
     // Grey flags beside the item, so round metal has darker edges
-    { at: [-2.6, 0.2, -1.2], size: [0.8, 1.8], soft: 0.5, colour: "#000", power: -0.5 },
-    { at: [2.6, 0.2, 1.7], size: [0.4, 1.7], soft: 0.6, colour: "#000", power: -0.42 },
-    { at: [2.6, 0.2, -1.4], size: [0.8, 1.7], soft: 0.5, colour: "#000", power: -0.5 },
+    { at: [-2.6, 0.2, -1.2], size: [0.8, 1.8], soft: 0.5, colour: "#000", power: -0.3 },
+    { at: [2.6, 0.2, 1.7], size: [0.4, 1.7], soft: 0.6, colour: "#000", power: -0.3 },
+    { at: [2.6, 0.2, -1.4], size: [0.8, 1.7], soft: 0.5, colour: "#000", power: -0.3 },
     // Light from below, as the paper throws it back
     { at: [0.0, -3.0, 0.4], size: [2.6, 2.2], soft: 0.6, colour: "#fbfcff", power: 0.3 },
   ],

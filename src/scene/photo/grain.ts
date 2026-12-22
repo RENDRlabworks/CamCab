@@ -61,7 +61,7 @@ interface Recipe {
 
 const RECIPES: Record<Grain, Recipe> = {
   // Leitz vulcanite: rough pads in loose rows with deep folds between them
-  shark: { cells: [21, 28], jitter: 0.72, warp: 0.5, sharp: 4.6, fold: 0.7, swell: 0.4, merge: 0.45, lying: 0.15, broken: 0.4, wrinkle: 0.24, relief: 0.27, soft: 1.8, holes: 0.6 },
+  shark: { cells: [22, 23], jitter: 0.66, warp: 0.5, sharp: 3.6, fold: 0.62, swell: 0.5, merge: 0.3, lying: 0, broken: 0.35, wrinkle: 0.34, relief: 0.24, soft: 2, holes: 0.4 },
   // Swollen round pebbles, as on the twin lens reflexes
   pebble: { cells: [28, 30], jitter: 0.85, warp: 0.5, sharp: 4.4, fold: 0.5, swell: 0.42, merge: 0.5, lying: 0.1, broken: 0.45, wrinkle: 0.44, relief: 0.3, soft: 1.9, holes: 0.6 },
   // Real leather: flat, irregular islands in a net of thin dark creases
@@ -175,7 +175,7 @@ void main() {
   float fold = pad.x * there;
   float h = 0.86 - uFold * fold - uSwell * pad.y * mix(0.6, 1.0, there) + 0.14 * (pad.z - 0.5) + uWrinkle * (ripple - 0.5) - 0.7 * hole;
   // The deeper, the less light gets there
-  float shade = 0.68 * smoothstep(0.4, -0.5, h);
+  float shade = 0.42 * smoothstep(0.4, -0.6, h);
   float slow = noise(vUv * 5.0, ivec2(5), 31) * 0.5 + noise(vUv * 11.0, ivec2(11), 32) * 0.3 + noise(vUv * 27.0, ivec2(27), 33) * 0.2;
   if (uPits > 0.0) {
     // Specks gather in loose clouds

@@ -119,7 +119,7 @@ vec3 vRoom; // where this point stands in the studio
 vec3 look; // toward the camera
 vec3 radiance(vec3 dir, float rough) {
   // Whoever takes the photo stands in a dark gap between the lights, and it moves along with them
-  float gap = uGap * smoothstep(0.80 - 0.3 * rough, 0.99, dot(dir, look));
+  float gap = uGap * (1.0 - 0.8 * smoothstep(0.08, 0.42, rough)) * smoothstep(0.80 - 0.3 * rough, 0.99, dot(dir, look));
   return textureLod(uEnv, dir + vRoom, lodOf(rough, uEnvTop)).rgb * (uEnvPower * (1.0 - gap));
 }
 vec3 irradiance(vec3 n) { return textureLod(uEnv, n, uEnvTop).rgb * uEnvPower; }
@@ -253,8 +253,8 @@ void main() {
       horizon *= mix(0.15, 1.0, aside) * (1.0 - 0.6 * under);
       shut *= 1.0 - 0.45 * under;
     }
-    // Under a clear coat only the coat shines, the paint below does not reflect again
-    vec3 f0 = mix(vec3(0.04 * (1.0 - coat)), colour, metal);
+    // Under a clear coat the paint below only adds a faint haze, from fine scratches in the coat
+    vec3 f0 = mix(vec3(mix(0.04, 0.016, coat)), colour, metal);
     vec2 fab = returned(rough, nv);
     vec3 spec = f0 * fab.x + fab.y;
     // Light that bounces more than once between the facets of rough metal
@@ -291,7 +291,7 @@ void main() {
     if (coat > 0.0) {
       vec3 rc = reflect(-toEye, flatN);
       float nvc = clamp(dot(flatN, toEye), 0.0, 1.0);
-      float fresnel = (0.04 + 0.96 * pow5(1.0 - nvc)) * coat;
+      float fresnel = (0.05 + 0.95 * pow5(1.0 - nvc)) * coat;
       float seenCoat = mix(0.04, 1.0, escape(rc, bent, open, coatRough));
       vec3 gloss = radiance(rc, coatRough) * seenCoat;
 #ifdef HERO
