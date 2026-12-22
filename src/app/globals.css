@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+/* Dark is the default. Light is the pale grey gallery version. */
+:root {
+  --inset-top: env(safe-area-inset-top);
+  color-scheme: dark;
+  --background: #0a0a0b;
+  --foreground: #f3f1ec;
+  --card: #121214;
+  --raised: #1d1d20;
+  --field: #0a0a0b;
+  --muted: #a19f9a;
+  --border: rgb(255 255 255 / 0.1);
+  --accent: #ff4b1f;
+  --accent-strong: #ff6a43;
+  --on-accent: #150502;
+  --danger: #ff8a73;
+  --lift: 0 -18px 50px rgb(0 0 0 / 0.55);
+  --glow: 0 6px 26px rgb(255 75 31 / 0.38);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --background: #e4e6e7;
+  --foreground: #17181a;
+  --card: #f5f6f6;
+  --raised: #e6e8e9;
+  --field: #ffffff;
+  --muted: #5b5e62;
+  --border: rgb(20 24 28 / 0.13);
+  --accent-strong: #f23c10;
+  --danger: #b3260a;
+  --lift: 0 -14px 40px rgb(20 24 28 / 0.14);
+  --glow: 0 5px 18px rgb(255 75 31 / 0.28);
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-raised: var(--raised);
+  --color-field: var(--field);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-archivo), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --shadow-lift: var(--lift);
+  --shadow-glow: var(--glow);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  label[for],
+  [role="button"] {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+}
+
+@layer utilities {
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+  .pb-safe {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+}
+
+/* Panels stay mounted and slide, so leaving is as smooth as arriving. */
+.panel {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 180ms ease,
+    transform 300ms var(--ease-out),
+    visibility 0s 300ms;
+}
+.panel[data-open="true"] {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+.panel-up {
+  transform: translateY(28px);
+}
+.panel-sheet {
+  opacity: 1;
+  transform: translateY(100%);
+}
+.panel[data-open="true"]:is(.panel-up, .panel-sheet) {
+  transform: none;
+}
+
+/* A field the AI just filled lights up once. */
+@keyframes filled {
+  from {
+    background-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  }
+}
+.just-filled {
+  animation: filled 1.1s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
+  }
+}
