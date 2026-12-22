@@ -118,6 +118,8 @@ export const DARK_STUDIO: Studio = {
     { at: [3.3, 0.8, 0.7], size: [0.42, 1.9], soft: 0.35, colour: "#fff6ec", power: 3.6 },
     // Card low in front, uneven so flat metal shows a gradient
     { at: [-0.9, -0.55, 3.6], size: [1.7, 1.15], soft: 0.7, colour: "#f4f7ff", power: 1.45 },
+    // Its neighbour to the left lights the fronts of items turned on the shelf
+    { at: [-2.7, -0.2, 2.6], size: [0.9, 1.3], soft: 0.75, colour: "#f6f8ff", power: 1.3 },
     // Small bright window for a crisp glint in glass
     { at: [-1.15, 1.0, 3.0], size: [0.4, 0.3], soft: 0.05, colour: "#f3f7ff", power: 11, panes: [2, 1] },
     // Hair light from behind
@@ -125,21 +127,29 @@ export const DARK_STUDIO: Studio = {
   ],
 };
 
-/** Pale gallery: bright sweep all around, black flags at the sides keep the edges readable. */
+/**
+ * White light tent, as camera shops use for their product photos: paper all around, so silver
+ * stays bright on every side. A few brighter and darker cards keep round metal from looking flat.
+ */
 export const LIGHT_STUDIO: Studio = {
-  top: "#b4b8bc",
-  horizon: "#8b8e91",
-  table: "#a7aaac",
+  top: "#fbfcff",
+  horizon: "#e4e6ec",
+  table: "#e9ebf1",
   boxes: [
-    { at: [-0.7, 2.8, 2.0], size: [2.2, 1.3], soft: 0.25, colour: "#fffdf9", power: 2.6 },
-    { at: [-3.2, 1.0, 1.2], size: [0.6, 2.0], soft: 0.35, colour: "#f6f8ff", power: 3.0 },
-    { at: [3.3, 1.0, 0.8], size: [0.55, 1.9], soft: 0.4, colour: "#fffaf4", power: 1.6 },
-    { at: [-0.9, -0.5, 3.6], size: [1.9, 1.3], soft: 0.7, colour: "#f7faff", power: 0.85 },
-    { at: [-1.15, 1.0, 3.0], size: [0.42, 0.32], soft: 0.05, colour: "#eef4ff", power: 13, panes: [2, 1] },
-    { at: [0.4, 2.8, -2.4], size: [2.4, 0.8], soft: 0.4, colour: "#ffffff", power: 1.4 },
-    // Black flags beside the item, so round metal has dark edges
-    { at: [-2.6, 0.3, -1.2], size: [0.7, 1.8], soft: 0.4, colour: "#000", power: -0.8 },
-    { at: [2.4, 0.3, 2.2], size: [0.45, 1.8], soft: 0.5, colour: "#000", power: -0.7 },
+    { at: [-0.7, 2.8, 2.0], size: [2.2, 1.3], soft: 0.3, colour: "#fdfcff", power: 1.35 },
+    { at: [-3.2, 1.0, 1.2], size: [0.6, 2.0], soft: 0.35, colour: "#f4f6ff", power: 1.6 },
+    { at: [3.3, 1.0, 0.8], size: [0.55, 1.9], soft: 0.4, colour: "#fbfaff", power: 1.0 },
+    // The gap in the paper where the camera looks in. It gives leather and paint their depth
+    { at: [0.25, 0.1, 3.0], size: [0.75, 0.8], soft: 0.8, colour: "#000", power: -0.62 },
+    { at: [-1.6, -0.7, 2.9], size: [1.0, 0.8], soft: 0.9, colour: "#f4f6ff", power: 0.45 },
+    { at: [-1.15, 1.0, 3.0], size: [0.42, 0.32], soft: 0.05, colour: "#eef4ff", power: 9, panes: [2, 1] },
+    { at: [0.4, 2.8, -2.4], size: [2.4, 0.8], soft: 0.4, colour: "#ffffff", power: 0.6 },
+    // Grey flags beside the item, so round metal has darker edges
+    { at: [-2.6, 0.2, -1.4], size: [0.7, 1.8], soft: 0.5, colour: "#000", power: -0.34 },
+    { at: [2.6, 0.2, 1.7], size: [0.35, 1.7], soft: 0.6, colour: "#000", power: -0.28 },
+    { at: [2.6, 0.2, -1.6], size: [0.6, 1.7], soft: 0.5, colour: "#000", power: -0.3 },
+    // Light from below, as the paper throws it back
+    { at: [0.0, -3.0, 0.4], size: [2.6, 2.2], soft: 0.6, colour: "#f4f6ff", power: 0.3 },
   ],
 };
 

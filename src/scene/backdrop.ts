@@ -1,7 +1,7 @@
 import { Color, ShaderMaterial, Vector2 } from "three";
 import type { Theme } from "@/lib/theme";
 import { DITHER_GLSL } from "./pool";
-import { ACCENT, SET } from "./studio";
+import { ACCENT, SET } from "./set";
 
 /**
  * One full screen layer between the rack and the lifted item. It dims the rack

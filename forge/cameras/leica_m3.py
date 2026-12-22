@@ -5,7 +5,7 @@ Measured from three photos of one camera (front, top and angle).
 """
 
 from kit import *
-from parts import edges_at, lug_eye, soft, tripod_socket
+from parts import edges_at, lug_eye, soft
 
 ZONES = {
     "chrome": "chrome",
@@ -24,18 +24,28 @@ ZONES = {
     "window": "window",
     "mask": "window-frame",
     "eye": "window-eye",
+    "pane": "window-eye#6f7c8e",
     "gold": "window-gold",
     "frost": "frosted",
-    "cover": "plastic-smooth",
+    "door": "satin-black",
+    "ring": "enamel",
+    "ivory": "plastic-smooth#d8cfab",
+    "socket": "brass#cdbd92",
+    "hollow": "void",
     "ink": "ink-black",
     "lensink": "ink-black",
+    # Names and numbers, left out when the body stands in for another camera
+    "inkmaker": "ink-black",
+    "inkmodel": "ink-black",
+    "inkmakerlens": "ink-black",
+    "inkmodellens": "ink-black",
     "dialink": "ink-black",
     "inkred": "ink-red",
     "inkwhite": "ink-white",
 }
 
 FACTORY = "chrome"
-ROLES = {"metal": ["chrome"], "base": [], "ink": ["ink"], "skin": ["skin"], "barrel": ["lens"], "barrel-ink": ["lensink"]}
+ROLES = {"metal": ["chrome"], "base": [], "ink": ["ink", "inkmaker", "inkmodel"], "skin": ["skin"], "barrel": ["lens"], "barrel-ink": ["lensink", "inkmakerlens", "inkmodellens"]}
 
 F = View(centre=(960, 640), scale=10.66, distance=800, origin=(2.58, 36.4))
 
@@ -67,12 +77,16 @@ def shell(m):
     base = stadium(W, DEPTH, MID, 0, 5.5)
     base = fillet(edges_at(base, 0), 1.1)
     base = fillet(edges_at(base, 5.5), 0.18)
+    from_below = Plane(origin=(KEY[0], -1, KEY[1]), x_dir=(1, 0, 0), z_dir=(0, -1, 0))
+    ring = list(key_well().exterior.coords)[:-1]
+    base -= extrude(from_below * make_face(Polyline(*[(px, pz) for px, pz in ring], close=True)), amount=-3.3)
+    base -= Pos(SOCKET, 0, 0) * Rot(90, 0, 0) * Cylinder(5.5, 20)
     m.add(base, "chrome")
     tongue = stadium(W + 0.5, DEPTH + 0.5, MID, 0.8, 16) & Pos(-W / 2, 5.2, MID) * Rot(0, 90, 0) * Cylinder(7.6, 14)
     m.add(tongue, "chrome")
-    for side, y, r in ((-1, 7.4, 2.5), (1, 8.7, 1.9)):
+    for side, y, r, h in ((-1, 7.4, 2.5, 1.7), (1, 8.7, 1.9, 2.5)):
         x = side * (W / 2 - 0.4)
-        m.turn([(r, 0), (r, 1.7), (r - 0.3, 2.0), (0, 2.0)], "bright", at=(x, y, MID), axis="x" if side > 0 else "-x", bevel=0.1)
+        m.turn([(r, 0), (r, h), (r - 0.3, h + 0.3), (0, h + 0.3)], "bright", at=(x, y, MID), axis="x" if side > 0 else "-x", bevel=0.1)
 
     # Covering, a hair below the metal around it
     m.add(stadium(W - 0.3, DEPTH - 0.3, MID, 5.4, 53.8), "skin")
@@ -91,8 +105,10 @@ def shell(m):
     panel = extrude(seen * Face(outline), amount=71.2 - 62.7, dir=(0, 1, 0))
     panel = soft(panel, [e for e in panel.edges() if e.bounding_box().min.Z > 16.9 or (e.bounding_box().max.Z > 16.9 and e.bounding_box().max.X < -44)], 0.45)
     # Notch for the accessory shoe
-    notch = extrude(Plane(origin=(0, 71.4, 0), x_dir=(1, 0, 0), z_dir=(0, 1, 0)) * Polygon((-9.2, 20), (-9.2, -1.3), (8.6, -1.3), (12.1, 2.4), (12.1, 20), align=None), amount=9)
+    notch = extrude(Plane(origin=(0, 72.0, 0), x_dir=(1, 0, 0), z_dir=(0, 1, 0)) * Polygon((-9.2, 20), (-9.2, -1.3), (8.6, -1.3), (12.1, 2.4), (12.1, 20), align=None), amount=9)
     top = top - notch - Pos(45.8, 66.85, 9) * Box(18.6, 12.5, 18) - Pos(-23.05, 67.05, 10) * Box(8.1, 5.1, 16)
+    # Openings behind the eyepiece and in the flash socket
+    top = top - Pos(46.3, 66.5, BACK + 5) * Cylinder(4.62, 12) - Pos(2.1, 65.5, BACK + 4) * Cylinder(3.3, 10)
     m.add(panel - Pos(-23.05, 67.05, 10) * Box(8.1, 5.1, 16), "chrome")
     # The chrome shield around the mount
     shield = Pos(LENS[0] - 0.6, 44, FRONT - 4) * Box(50.3, 22, 8.0)
@@ -107,23 +123,24 @@ def housing(y0, y1):
     """The high part of the top plate, with the bay for the rewind knob."""
     seen = Plane(origin=(0, y0, 0), x_dir=(1, 0, 0), z_dir=(0, 1, 0))
     plan = Pos((-8.5 + 59.0) / 2, 0) * Rectangle(67.5, 60)
-    plan &= Pos(0, -MID) * RectangleRounded(W - 1.0, DEPTH - 0.3, (DEPTH - 0.3) / 2 - 0.02)
+    plan &= Pos(0, -MID) * RectangleRounded(W, DEPTH, DEPTH / 2 - 0.02)
     plan -= Pos(62.05, 0) * Circle(7.5)
     plan = fillet([v for v in plan.vertices() if v.X > 55], 0.9)
     return extrude(seen * plan, amount=y1 - y0)
 
 
 def shoe(m):
-    x, y = 1.0, 72.1
-    m.add(Pos(x, y - 0.6, -7.6) * Box(18.6, 1.2, 17.6), "chrome")
+    x, y = 1.0, 73.1
+    m.add(Pos(x, y - 0.75, -7.6) * Box(20.6, 1.5, 17.9), "chrome")
     for side in (-1, 1):
-        rail = Pos(x + side * 8.7, 73.9, -7.9) * Box(1.6, 4.6, 16.8) + Pos(x + side * 8.0, 75.9, -7.9) * Box(3.0, 1.2, 16.8)
-        m.add(rail, "chrome")
-        m.mesh(place(slab(slot2d(2.0, 7.6, 0.4), 0.9, edge=0.35), at=(x + side * 6.1, y, -8.9), axis="y"), "bright")
-        m.mesh(place(slab(slot2d(3.0, 8.6, 0.3), 0.12, edge=0.05), at=(x + side * 6.1, y, -8.9), axis="y"), "black")
+        wall = Pos(x + side * 9.6, 74.6, -7.6) * Box(1.4, 3.6, 17.9)
+        lip = Pos(x + side * 8.75, 76.0, -7.6) * Box(3.1, 0.95, 17.9)
+        m.add(soft(wall + lip, [e for e in (wall + lip).edges() if e.bounding_box().min.Y > 76.4], 0.22), "chrome")
+        m.mesh(place(slab(slot2d(1.8, 7.6, 0.4), 0.8, edge=0.3), at=(x + side * 6.0, y, -8.9), axis="y"), "bright")
+        m.mesh(place(slab(slot2d(2.6, 8.4, 0.3), 0.1, edge=0.05), at=(x + side * 6.0, y, -8.9), axis="y"), "black")
         for z in (-3.0, -14.4):
-            m.mesh(place(screw(1.4, height=0.2, turn=40 * side + z * 7, dome=0.35), at=(x + side * 6.1, y, z), axis="y"), "bright", shade="point")
-    m.mesh(place(screw(1.05, height=0.2, turn=80, dome=0.3), at=(x, y, -0.4), axis="y"), "bright", shade="point")
+            m.mesh(place(screw(1.4, height=0.15, turn=40 * side + z * 7, dome=0.3), at=(x + side * 6.0, y, z), axis="y"), "bright", shade="point")
+    m.turn([(0.95, 0), (0.95, 1.9), (0, 1.9)], "turned", at=(x, y, -0.6), axis="y", bevel=0.15)
 
 
 # -- Windows ---------------------------------------------------------------
@@ -227,7 +244,7 @@ def top_controls(m):
     ring_button(m, (x, foot, z), [(6.1, 7.6), (6.1, 7.95), (5.85, 8.2), (0, 8.2)], "turned", bevel=0.1, marks=0.9)
     m.mesh(label(disc2d(3.55, inner=3.25), (x, foot + 8.2, z), "y"), "dialink", shade="point")
     for side in (-1, 1):
-        m.mesh(label(disc2d(0.8), (x + side * 1.75, foot + 8.21, z), "y"), "black", shade="point")
+        m.mesh(label(disc2d(0.8), (x + side * 1.75, foot + 8.21, z), "y"), "red", shade="point")
     m.mesh(label(engraved("R", 1.9, 0.24), (x, foot + 8.2, z + 4.75), "y"), "dialink", shade="point")
     arrow = brush([(4.8 * math.sin(t), 4.8 * math.cos(t)) for t in np.linspace(0.45, 1.65, 8)], 0.24)
     head = brush([(3.75, 0.5), (4.75, -0.7), (5.6, 0.7)], 0.24, smooth=False)
@@ -265,7 +282,7 @@ def engravings(m):
         """Millimetres from pixels of the top photo, at the height of the housing."""
         return 59.0 - (px - 376) / 9.84, 13.2 + (640 - py) / 9.84
 
-    def write(shape, px, py, zone="ink"):
+    def write(shape, px, py, zone="inkmaker"):
         x, z = top(px, py)
         m.mesh(label(shape, (x, y, z), "y"), zone, shade="point")
 
@@ -286,10 +303,10 @@ def engravings(m):
     write(engraved("GMBH", 1.5, 0.24, spacing=0.26, align="left"), 644, 844.5)
     write(engraved("WETZLAR", 1.95, 0.22, spacing=0.26, align="left"), 461, 883)
     write(engraved("GERMANY", 1.5, 0.24, spacing=0.22, align="left"), 605, 884.5)
-    write(engraved("M3", 2.5, 0.27, align="left"), 779, 696)
-    write(brush([(0, 0), (1.5, 0)], 0.27, smooth=False), 840, 696)
-    write(engraved("1027", 2.4, 0.3, spacing=0.3, align="left"), 868, 696)
-    write(engraved("416", 2.4, 0.3, spacing=0.24, align="left"), 943, 695)
+    write(engraved("M3", 2.5, 0.27, align="left"), 779, 696, "inkmodel")
+    write(brush([(0, 0), (1.5, 0)], 0.27, smooth=False), 840, 696, "inkmodel")
+    write(engraved("1027", 2.4, 0.3, spacing=0.3, align="left"), 868, 696, "inkmodel")
+    write(engraved("416", 2.4, 0.3, spacing=0.24, align="left"), 943, 695, "inkmodel")
 
 
 # -- Front -----------------------------------------------------------------
@@ -345,47 +362,159 @@ def front_controls(m):
 
 # -- Back ------------------------------------------------------------------
 
+BACK_MID = -0.6
+
+
+def clock(r, degrees):
+    """A point on a dial, by clock angle: 0 at the top, turning clockwise."""
+    a = math.radians(degrees)
+    return r * math.sin(a), r * math.cos(a)
+
+
+def sweep(r, a0, a1, width):
+    return brush([clock(r, a) for a in np.linspace(a0, a1, max(int(abs(a1 - a0) / 4), 3))], width, smooth=False)
+
+
+def wedge(r, a0, a1):
+    return sg.Polygon([(0, 0), *(clock(r, a) for a in np.linspace(a0, a1, 40))])
+
 
 def back(m):
     z = BACK
-    # The hinged flap for the pressure plate
-    door = Pos(0, 29.6, z - 0.25) * Box(67, 47.6, 1.2)
-    door = soft(door, [e for e in door.edges() if e.bounding_box().max.Z < z - 0.8], 0.35)
-    m.add(door, "skin")
-    m.add(Pos(0, 5.7, z - 0.3) * Box(67.6, 0.7, 1.4), "chrome")
-    # Film type reminder
-    x, y = 0.0, 30.0
-    m.turn([(12.6, 0), (12.6, 0.8), (12.0, 1.3), (10.8, 1.3), (10.6, 0.9), (10.5, 0.9)], "bright", at=(x, y, z - 0.8), axis="-z", bevel=0.12)
-    m.turn([(10.6, 0.85), (0, 0.95)], "dial", at=(x, y, z - 0.8), axis="-z", bevel=0, marks=0.6)
-    asa = ["10", "16", "25", "50", "64", "100", "160", "200", "400", "800"]
-    for i, t in enumerate(asa):
-        a = 90 - i * 36
-        m.mesh(place(ring_text(engraved(t, 1.5, 0.2), 8.7, 0, at_angle=a), at=(x, y, z - 1.75), axis="-z"), "dialink", shade="point")
-    m.mesh(place(flat(disc2d(6.4, inner=6.2)), at=(x, y, z - 1.78), axis="-z"), "dialink", shade="point")
-    m.mesh(label(engraved("ASA", 1.7, 0.24), (x, y + 2.2, z - 1.76), "-z"), "dialink", shade="point")
-    m.mesh(label(engraved("FILM", 1.5, 0.22), (x, y - 2.6, z - 1.76), "-z"), "inkred", shade="point")
+    # The hinged door over the pressure plate: a lacquered frame around a panel of leather
+    seen = Plane(origin=(BACK_MID, 29.25, z + 0.4), x_dir=(-1, 0, 0), z_dir=(0, 0, -1))
+    door = extrude(seen * (RectangleRounded(90.0, 47.6, 0.5) - RectangleRounded(78.4, 34.2, 1.3)), amount=1.3)
+    outer = [e for e in door.edges() if e.bounding_box().max.Z < z - 0.88]
+    door = soft(door, [e for e in outer if e.bounding_box().max.Y > 52.3 and e.bounding_box().min.Y > 52.3], 0.75)
+    door = soft(door, [e for e in door.edges() if e.bounding_box().max.Z < z - 0.88], 0.22)
+    m.add(door, "door")
+    m.add(extrude(seen * RectangleRounded(78.6, 34.4, 1.3), amount=1.02), "skin")
+    for side in (-1, 1):
+        x = BACK_MID + side * 46.6
+        m.mesh(place(slab(slot2d(2.0, 47.6, 0.8), 1.35, edge=0.9, steps=5), at=(x, 29.25, z + 0.3), axis="-z"), "door")
+        m.mesh(place(lathe([(0.34, 0), (0.2, 0.2), (0, 0.24)], segments=16), at=(x, 6.4, z - 0.98), axis="-z"), "bright", shade="point")
+        m.mesh(place(screw(1.45, height=0.1, turn=35 * side, dome=0.24, width=0.16), at=(BACK_MID + side * 41.9, 48.6, z - 0.9), axis="-z"), "door", shade="point")
+    film_dial(m, BACK_MID, 29.4, z - 0.62)
 
-    # Eyepiece and the two flash sockets
-    m.turn([(8.0, 0), (8.0, 1.6), (7.6, 2.0), (5.2, 2.1), (4.9, 1.6), (4.8, 0.6)], "black", at=(44.7, 65.0, z), axis="-z", bevel=0.2)
-    m.mesh(place(flat(disc2d(4.9)), at=(44.7, 65.0, z - 0.7), axis="-z"), "window", shade="point")
-    for x in (17.6, 1.0):
-        m.turn([(4.6, 0), (4.6, 1.4), (4.4, 1.6), (3.4, 1.7), (3.2, 1.2), (3.2, 0.6)], "turned", at=(x, 65.0, z), axis="-z", bevel=0.12)
-        m.turn([(3.0, 0.2), (3.0, 1.5), (4.1, 3.2), (5.1, 4.4), (5.15, 4.7), (0, 4.8)], "frost", at=(x, 65.0, z), axis="-z", bevel=0.2)
+    # Eyepiece, in four steps, with the finder shining through
+    x, y = 46.3, 66.5
+    steps = [(8.7, 0), (8.7, 1.35)]
+    for i in range(4):
+        r, h = 8.7 - i * 0.62, 1.35 + i * 0.36
+        steps += [(r - 0.2, h + 0.2), (r - 0.5, h + 0.16), (r - 0.6, h + 0.3)]
+    m.turn([*steps, (5.95, 2.75), (5.4, 2.6), (5.1, 1.6), (4.5, 1.4), (4.1, 0.9), (4.0, 0.2)], "ring", at=(x, y, z), axis="-z", bevel=0.05, marks=0.8)
+    m.mesh(place(lathe([(4.05, 0.3), (4.05, -9.0), (0, -9.0)], segments=48, bevel=0), at=(x, y, z), axis="-z"), "window")
+    m.mesh(place(slab(slot2d(4.6, 3.3, 0.25), 0.3), at=(x - 0.3, y - 0.3, z + 7.8), axis="-z"), "pane")
+
+    # Flash sockets: the left one, for electronic flash, wears its ivory plug
+    for x, y in ((18.8, 65.2), (2.1, 65.5)):
+        m.turn([(5.3, 0), (5.3, 1.5), (5.0, 1.9), (4.3, 1.95), (4.0, 1.6), (4.0, 0.4)], "turned", at=(x, y, z), axis="-z", bevel=0.12)
+    m.turn([(4.1, 1.0), (5.2, 1.9), (5.65, 2.2), (5.65, 3.0), (5.2, 3.45), (4.0, 3.62), (0, 3.7)], "ivory", at=(18.8, 65.2, z), axis="-z", bevel=0.25, marks=0)
+    m.turn([(4.0, 0.5), (4.0, 1.15), (3.8, 1.3), (3.4, 1.3), (3.25, 1.1), (3.25, 0.5)], "socket", at=(x, y, z), axis="-z", bevel=0.08)
+    m.mesh(place(lathe([(3.28, 0.55), (3.28, -7), (0, -7)], segments=48, bevel=0), at=(x, y, z), axis="-z"), "hollow")
+    m.turn([(1.0, -7), (1.0, -2.6), (0.75, -2.2), (0, -2.1)], "socket", at=(x, y, z), axis="-z", bevel=0.15)
+    bolt = sg.Polygon([(-0.1, 2.05), (0.5, 2.05), (-0.12, 0.08), (0.95, 0.55), (0.42, -1.0), (0.78, -0.92), (0.12, -2.05), (-0.22, -0.8), (0.1, -0.92), (0.32, -0.22), (-0.95, -0.72)])
+    m.mesh(label(bolt, (18.1, 57.5, z), "-z"), "ink", shade="point")
+    neck = [clock(1.12, a) for a in np.linspace(-152, 152, 30)]
+    bulb = brush([(-0.42, -1.12), *[(px, py + 0.72) for px, py in neck], (0.42, -1.12)], 0.2, smooth=False).union(slot2d(0.95, 0.75, 0.2, at=(0, -1.5))).union(slot2d(0.5, 0.3, 0.12, at=(0, -1.95)))
+    bulb = bulb.union(shapely.affinity.translate(sweep(0.72, 35, 105, 0.13), 0, 0.72))
+    m.mesh(label(bulb, (1.6, 57.2, z), "-z"), "ink", shade="point")
+
+
+def film_dial(m, x, y, z):
+    """The reminder for film type and speed, set to daylight colour film."""
+
+    def on(shape, height, zone):
+        m.mesh(label(shape, (x, y, z - height), "-z"), zone, shade="point")
+
+    def ring(text, r, a, height=1.3):
+        m.mesh(place(ring_text(engraved(text, height, 0.19, spacing=0.17, width=0.84), r, at_angle=90 - a), at=(x, y, z - top), axis="-z"), "dialink", shade="point")
+
+    top = 0.86
+    m.turn([(13.25, 0), (13.25, 0.55), (12.95, top), (0, top)], "dial", at=(x, y, z), axis="-z", bevel=0.1, marks=0.5)
+    for i, (asa, din) in enumerate((("4", "8"), ("10", "12"), ("25", "16"), ("60", "20"), ("160", "24"), ("400", "28"), ("1000", "32"))):
+        a = (i - 3) * 19.3
+        ring(asa, 11.85, a)
+        ring(din, 10.1, a)
+    scale = [disc2d(8.0, inner=7.87)]
+    for i in range(25):
+        a = (i - 12) * 19.3 / 4
+        scale.append(sg.LineString([clock(7.95, a), clock(8.75 if i % 4 == 0 else 8.42, a)]).buffer(0.075, cap_style=2))
+    for r in (11.8, 10.1):
+        scale += [sweep(r, 73.5, 154, 0.16), sweep(r, -67.3, -149, 0.16)]
+    on(shapely.ops.unary_union(scale), top, "dialink")
+    m.mesh(label(engraved("10 DIN", 1.32, 0.19, spacing=0.27), (x - 0.25, y - 9.7, z - top), "-z"), "dialink", shade="point")
+    m.mesh(label(brush([(-0.4, -0.68), (0.4, 0.68)], 0.18, smooth=False), (x + 3.65, y - 9.6, z - top), "-z"), "dialink", shade="point")
+    m.mesh(label(engraved("ASA", 1.32, 0.19, spacing=0.6), (x, y - 11.6, z - top), "-z"), "dialink", shade="point")
+
+    # The milled ring with three pointers
+    m.turn([(6.2, top - 0.1), (6.2, top + 0.22), (4.6, top + 0.62), (4.25, top + 0.62), (4.1, top + 0.45)], "turned", at=(x, y, z), axis="-z", bevel=0.05)
+    if m.hero:
+        ribs = []
+        for i in range(60):
+            a = math.radians(i * 6)
+            rib = slab(sg.Polygon([(4.7, -0.1), (6.3, -0.17), (6.3, 0.17), (4.7, 0.1)]), 0.3, edge=0.1, steps=1)
+            tilt = math.atan2(0.4, 1.6)
+            along = np.array([math.cos(a) * math.cos(tilt), math.sin(a) * math.cos(tilt), -math.sin(tilt)])
+            across = np.array([-math.sin(a), math.cos(a), 0.0])
+            rib = place(rib, at=np.array([0, 0, top + 1.62]), matrix=np.column_stack([along, across, np.cross(along, across)]))
+            ribs.append(place(rib, at=(x, y, z), axis="-z"))
+        m.mesh(merge(ribs), "turned", shade="point")
+    for a in (-66, 52.5, 171):
+        nib = sg.Polygon([clock(6.1, a - 5.5), clock(8.1, a - 0.5), clock(8.1, a + 0.5), clock(6.1, a + 5.5)])
+        m.mesh(place(slab(nib, 0.3, edge=0.2, steps=2), at=(x, y, z - top), axis="-z"), "turned", shade="point")
+
+    # Enamel badge: black and white film, daylight, lamp light
+    face, disc = top + 0.5, disc2d(4.1)
+    corner = wedge(12, -126, -6)
+    on(disc2d(4.1), face - 0.02, "black")
+    black = corner.buffer(-1.3, join_style=2).intersection(disc2d(4.0))
+    on(corner.intersection(disc2d(4.0)).difference(black.buffer(0.04)), face, "white")
+    split = [sg.LineString([(0, 0), clock(5, a)]).buffer(0.07) for a in (-6, 112, 234)]
+    red = disc2d(4.0).difference(corner).difference(shapely.ops.unary_union(split))
+    sun = wedge(1.45, -2, 108).difference(shapely.ops.unary_union(split))
+    rays = [sg.LineString([clock(1.75, a), clock(3.75 if a in (18, 56, 88) else 2.6, a)]).buffer(0.13, cap_style=2) for a in (4, 18, 38, 56, 73, 88, 102)]
+    middle, neck = clock(2.75, 173), clock(1.0, 173)
+    lamp = sg.Point(*middle).buffer(0.95).union(sg.LineString([middle, neck]).buffer(0.42, cap_style=2))
+    white = shapely.ops.unary_union([sun, *rays, lamp])
+    on(red.difference(white.buffer(0.03)).difference(lamp.buffer(0.12)), face, "red")
+    on(white, face, "white")
+    on(brush([(middle[0] - 0.42, middle[1] + 0.1), (middle[0] - 0.2, middle[1] - 0.25), (middle[0], middle[1] + 0.1), (middle[0] + 0.2, middle[1] - 0.25), (middle[0] + 0.42, middle[1] + 0.1)], 0.09, smooth=False), face + 0.02, "black")
 
 
 # -- Base plate ------------------------------------------------------------
 
+KEY = (54.6, 0.0)
+SOCKET = -55.1
+
+
+def key_well():
+    """The recess for the key, as (x, z) around its middle: round, with room for a thumbnail."""
+    return disc2d(10.45).union(slot2d(7.4, 7.6, 1.6, at=(-8.3, -3.2)))
+
 
 def underneath(m):
     """The key that locks the base plate, below the film, and the tripod socket at the other end."""
-    tripod_socket(m, -55.5, MID, radius=6.4)
-    x, z = 53.0, MID
-    m.turn([(9.4, 0), (9.4, 0.5), (8.9, 0.9), (0, 0.9)], "turned", at=(x, 0.2, z), axis="-y", bevel=0.2)
-    handle = disc2d(7.2, inner=5.2).difference(sg.box(-9, 0.6, 9, 9)).union(sg.box(-7.2, 0.2, 7.2, 1.9))
-    m.mesh(place(slab(handle, 1.3, edge=0.35), at=(x, -0.6, z), axis="-y"), "bright")
-    m.mesh(place(screw(1.3, height=0.2, turn=20), at=(x, -0.7, z + 3.4), axis="-y"), "bright", shade="point")
-    for text, dx in (("auf", -14.5), ("zu", 13.0)):
-        m.mesh(label(engraved(text, 2.4, 0.3), (x + dx, 0, z), "-y"), "ink", shade="point")
+    thread = [(4.45 if i % 2 else 4.78, -0.35 - i * 0.4) for i in range(17 if m.hero else 1)]
+    m.turn([(5.6, 0), (5.6, 0.06), (5.45, 0.12), (4.95, 0.12), *thread, (4.5, -7.6), (0, -7.6)], "turned", at=(SOCKET, 0, 0), axis="-y", bevel=0.04)
+
+    x, z = KEY
+
+    def on(shape, zone="ink", height=0.0):
+        m.mesh(label(shape, (x, -height, z), "-y"), zone, shade="point")
+
+    m.turn([(6.85, -2.3), (6.85, -0.12), (6.7, 0.02), (0, 0.02)], "chrome", at=(x, 0, z), axis="-y", bevel=0.05)
+    handle = disc2d(9.75, inner=7.2).difference(sg.box(-12, 1.25, 12, 12)).union(slot2d(3.4, 4.2, 0.9, at=(-9.45, -4.3)).difference(disc2d(7.2)))
+    m.mesh(place(slab(handle, 1.6, edge=0.25, steps=3), at=(x, 1.6, z), axis="-y"), "chrome")
+    on(brush([(0, 2.1), (0, 5.9)], 0.2, smooth=False).union(brush([(-1.15, 4.35), (0, 5.95), (1.15, 4.35)], 0.2, smooth=False)), height=0.02)
+    for text, middle, outward in (("close - zu", 19.7, False), ("open - auf", 157.9, True)):
+        m.mesh(place(ring_text(engraved(text, 1.8, 0.2, spacing=0.17), 13.3, at_angle=90 - middle, outward=outward), at=(x, 0, z), axis="-y"), "ink", shade="point")
+    for a0, r0, a1, r1 in ((-35, 12.9, -16, 12.9), (-148.3, 13.8, -166.2, 13.4)):
+        tip, tail = np.array(clock(r1, a1)), np.array(clock(r0, a0))
+        d = (tip - np.array(clock((r0 + r1) / 2, (a0 * 0.3 + a1 * 0.7)))); d /= np.linalg.norm(d); side = np.array([-d[1], d[0]])
+        shaft = brush([tuple(tail), clock((r0 + r1) / 2 + 0.05, (a0 + a1) / 2), tuple(tip)], 0.2)
+        head = brush([tuple(tip - d * 1.35 + side * 0.85), tuple(tip), tuple(tip - d * 1.35 - side * 0.85)], 0.2, smooth=False)
+        on(shaft.union(head))
 
 
 # -- Lens ------------------------------------------------------------------
@@ -451,12 +580,13 @@ def lens(m):
     turn([(20.9, 55.15), (21.6, 55.35), (21.6, 58.8), (21.2, 59.0)], bevel=0.1, teeth=(184, 0.34, 55.5, 58.7, "flat"))
     turn([(21.15, 59.1), (21.15, 63.6), (20.7, 64.1), (20.2, 64.1), (19.5, 63.5), (19.3, 63.2), (15.4, 62.9), (14.95, 62.75)], bevel=0.12, marks=0.12)
     grips(m, x, y, 21.15, 59.4, 63.4, [(58, 126), (252, 352)], 0.72)
-    on(around(engraved("ERNST LEITZ GMBH WETZLAR", 1.75, 0.24, spacing=0.3), 21.15, 61.4, at_angle=184))
-    on(around(engraved("GERMANY", 1.75, 0.24, spacing=0.3), 21.15, 61.4, at_angle=26))
+    on(around(engraved("ERNST LEITZ GMBH WETZLAR", 1.75, 0.24, spacing=0.3), 21.15, 61.4, at_angle=184), "inkmakerlens")
+    on(around(engraved("GERMANY", 1.75, 0.24, spacing=0.3), 21.15, 61.4, at_angle=26), "inkmakerlens")
     on(around(engraved("GERMANY", 1.6, 0.26, spacing=0.4), 25.2, 18.7, slope=slope, at_angle=-62))
     # Starts at the lower left and reads clockwise around the glass
     for t, a, gap in [("LEITZ WETZLAR", 158, 0.72), ("2184906", 54, 0.7), ("ELMAR", -15.5, 1.0), ("1:2.8/50", -88, 0.62)]:
-        on(ring_text(engraved(t, 1.95, 0.34, spacing=gap), 16.85, 63.02, at_angle=a, tilt=4))
+        zone = "inkmakerlens" if t.startswith("LEITZ") else "inkmodellens"
+        on(ring_text(engraved(t, 1.95, 0.34, spacing=gap), 16.85, 63.02, at_angle=a, tilt=4), zone)
 
     # Black funnel with its ridges, then the glass
     funnel, r, z = [], 14.95, 62.8
@@ -464,7 +594,7 @@ def lens(m):
         funnel += [(r, z), (r - 0.12, z - 0.5)]
         r, z = r - 0.34, z - 0.62
     funnel += [(11.7, 57.0), (11.7, 56.2), (10.3, 55.9), (10.2, 54.6)]
-    turn(funnel, "inner", bevel=0, marks=0.5, segments=112)
+    turn(funnel, "inner", bevel=0, marks=0.5, segments=96)
     m.lens(Glass(at=(x, y, 54.4), radius=10.3, bulge=1.7, depth=17, iris=3.2, blades=12, coats=("#8f86d8", "#7a6fd0", "#b79a6a"), strength=1.0))
 
 
@@ -477,7 +607,7 @@ def grips(m, x, y, radius, z0, z1, arcs, pitch):
         count = int(math.radians(a1 - a0) * radius / pitch)
         for i in range(count):
             a = math.radians(a0 + (a1 - a0) * (i + 0.5) / count)
-            rib = slab(slot2d(pitch * 0.56, z1 - z0, 0.12, segments=2), 0.34, edge=0.1, steps=1)
+            rib = slab(sg.box(-pitch * 0.28, (z0 - z1) / 2, pitch * 0.28, (z1 - z0) / 2), 0.34, edge=0.1, steps=1)
             side, outward, up = np.array([-math.sin(a), math.cos(a), 0]), np.array([math.cos(a), math.sin(a), 0]), np.array([0, 0, 1.0])
             out.append(place(rib, at=np.array([x, y, (z0 + z1) / 2]) + outward * (radius - 0.06), matrix=np.column_stack([side, up, outward])))
     m.mesh(merge(out), "lens", shade="point")

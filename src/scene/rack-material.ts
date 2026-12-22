@@ -3,7 +3,7 @@ import type { Theme } from "@/lib/theme";
 import { BAY, ITEM_Z, PITCH, POST, RACK_WIDTH, SHELF_DEPTH } from "./layout";
 import { DITHER_GLSL, pool, POOL_GLSL } from "./pool";
 import { PART } from "./rack-geometry";
-import { KEY, SET } from "./studio";
+import { KEY, SET } from "./set";
 
 const f = (n: number) => n.toFixed(4);
 
@@ -147,7 +147,7 @@ export class RackMaterial extends ShaderMaterial {
     this.uniforms.uWall.value.set(set.wall);
     this.uniforms.uMetal.value.set(set.metal);
     this.uniforms.uRail.value.set(set.rail);
-    this.uniforms.uKey.value.set(...KEY[theme].from).normalize();
+    this.uniforms.uKey.value.set(...KEY).normalize();
     this.uniforms.uShade.value = set.shade;
     pool.uEdge.value = set.edge;
   }

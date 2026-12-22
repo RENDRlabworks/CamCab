@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
   // The badge would sit on top of the photo and delete buttons
   devIndicators: false,
   experimental: { agentUpgrade: false },
+  // Models carry a fingerprint in their address, so a phone fetches each one only once
+  headers: async () => [
+    { source: "/models/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+  ],
   turbopack: {
     rules: {
       "*.css": {

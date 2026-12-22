@@ -310,7 +310,7 @@ def lathe(profile, *, segments=None, bevel=0.15, smooth=32.0, teeth=None):
     and z1. shape is "v" (sharp), "flat" (wide lands), "round" or "scallop" (few, deep).
     """
     largest = max(q[0] for q in profile)
-    segments = segments or _sides(largest, 0.012, 28, 144)
+    segments = segments or _sides(largest, 0.016, 28, 128)
     if _shelf and len(profile) > 1:
         segments = min(segments, _sides(largest, 0.12, 8, 48))
         bevel = 0

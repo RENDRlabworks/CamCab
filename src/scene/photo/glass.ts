@@ -17,9 +17,9 @@ vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
   bool upright = b.w < 0.0;
   // Rows take a model direction into the lens, columns take it back
   mat3 lens = upright ? mat3(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, 0.0) : mat3(1.0);
-  mat3 toModel = uSpin * transpose(lens);
+  mat3 toModel = spin * transpose(lens);
   vec3 p = lens * (vModel - a.xyz) / a.w;
-  vec3 eye = normalize(transpose(uSpin) * toEye);
+  vec3 eye = normalize(transpose(spin) * toEye);
   vec3 v = lens * -eye;
   vec3 n = normalize(lens * nModel);
 

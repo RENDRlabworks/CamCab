@@ -7,6 +7,7 @@ import {
   type Entry,
 } from "./catalogue";
 import { demoEntries } from "./demo";
+import { recognise } from "./library";
 import {
   commit,
   entriesKey,
@@ -193,7 +194,15 @@ export const useStore = create<Store>((set, get) => {
 
     edit(change) {
       const { draft } = get();
-      if (draft) set({ draft: { ...draft, ...change } });
+      if (!draft) return;
+      const next = { ...draft, ...change };
+      // A name the library knows brings the type and the finish of the real camera with it
+      const known = recognise(next);
+      if (known && known.id !== recognise(draft)?.id) {
+        next.template = known.template;
+        next.finish = change.finish ?? known.factory;
+      }
+      set({ draft: next });
     },
 
     setPhoto(photo, detail) {

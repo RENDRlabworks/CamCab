@@ -1,5 +1,7 @@
-import { Color, DataTexture, Matrix3, ShaderMaterial, Texture, Vector3, Vector4 } from "three";
+import { Color, DataTexture, ShaderMaterial, Texture, Vector3, Vector4 } from "three";
+import { pool, POOL_GLSL } from "../pool";
 import { GLASS_GLSL } from "./glass";
+import type { CameraModel } from "./load";
 import { GRAINS, surface, type Surface, type SurfaceName } from "./surfaces";
 
 /** Most zones and lenses one model can have. The shader sizes its tables by these. */
@@ -42,13 +44,11 @@ const LIT = blank(255, 0, 80, 255);
 const ROOM = 700;
 
 const vertexShader = /* glsl */ `
-precision highp float;
 in vec4 _zone;
 in vec4 _turn;
 uniform vec4 uA[${MAX_ZONES}];
 uniform vec4 uB[${MAX_ZONES}];
 uniform vec4 uC[${MAX_ZONES}];
-uniform mat3 uSpin;
 out vec3 vModel;
 out vec3 vNormal;
 out vec3 vWorld;
@@ -72,6 +72,8 @@ void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
   gl_Position = projectionMatrix * viewMatrix * world;
+  // Lettering that is left out folds into a point
+  if (fC.w < -0.5) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
 }
 `;
 
@@ -91,7 +93,7 @@ flat in vec4 fC; // pattern layer, repeat in mm, bump, kind
 uniform samplerCube uEnv;
 uniform float uEnvTop;
 uniform float uEnvPower;
-uniform mat3 uSpin;
+uniform mat4 modelMatrix;
 uniform sampler2D uBent;  // direction of open sky
 uniform sampler2D uShade; // how open it is, how exposed the edges are, how bright the parts around it
 uniform vec3 uMiddle;
@@ -101,11 +103,11 @@ uniform float uGelTop;
 uniform float uGlow;
 #endif
 uniform sampler2DArray uGrain;
-#include <common>
-#ifdef SHELF
 uniform float uGrounded;
-POOL
-#endif
+#include <common>
+${POOL_GLSL}
+
+mat3 spin; // from the item to the world, without its size
 
 float pow5(float x) { float y = x * x; return y * y * x; }
 float lodOf(float rough, float top) { return top * rough * (2.0 - rough); }
@@ -135,6 +137,7 @@ vec2 returned(float rough, float nv) {
 ${GLASS_GLSL}
 
 void main() {
+  spin = mat3(modelMatrix) / length(modelMatrix[0].xyz);
   vec3 nModel = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
   vec3 toEye = normalize(cameraPosition - vWorld);
   vec3 colour = fA.rgb;
@@ -143,7 +146,7 @@ void main() {
   float coat = fB.y;
   float coatRough = fB.z;
 
-  vRoom = uSpin * (vModel - uMiddle) / ${ROOM.toFixed(1)};
+  vRoom = spin * (vModel - uMiddle) / ${ROOM.toFixed(1)};
 
   vec3 baked = texture(uShade, vUv).rgb;
   vec3 bentModel = normalize(texture(uBent, vUv).xyz * 2.0 - 1.0 + nModel * 0.001);
@@ -187,9 +190,9 @@ void main() {
     slope -= nModel * dot(slope, nModel);
     nModel = normalize(nModel - slope * fC.z);
     if (metal < 0.5) {
-      // Creases hold less light and stay matt, raised parts are rubbed a little shinier
-      shut = mix(1.0, smoothstep(0.02, 0.7, high), 0.86 * min(fC.z, 1.0));
-      rough = clamp(rough + (0.5 - high) * 0.16, 0.05, 1.0);
+      // Folds hold less light and stay matt, raised parts are rubbed a little shinier
+      shut = mix(1.0, high, min(fC.z, 1.0));
+      rough = clamp(rough + (0.8 - high) * 0.2, 0.05, 1.0);
     } else {
       colour *= mix(0.66, 1.0, high);
     }
@@ -197,7 +200,7 @@ void main() {
 #ifdef HERO
   else {
     vec3 q = vModel / 41.0;
-    slow = texture(uGrain, vec3(q.xy + q.z, 0.0)).w;
+    slow = texture(uGrain, vec3(q.xy + q.z, 2.0)).w;
   }
   // Handling: a slow, uneven sheen, stronger on paint and glass than on metal
   float smudge = slow - 0.5;
@@ -207,7 +210,7 @@ void main() {
   if (fB.w > 0.0) {
     // Paint goes first on edges that are touched
     float edge = baked.y;
-    float nick = texture(uGrain, vec3(vModel.xy / 17.0 + vModel.z / 13.0, 1.0)).w * 0.7 + slow * 0.5;
+    float nick = texture(uGrain, vec3(vModel.xy / 17.0 + vModel.z / 13.0, 2.0)).w * 0.7 + slow * 0.5;
     float bare = smoothstep(0.62, 0.86, edge + (nick - 0.6) * 0.9) * fB.w;
     colour = mix(colour, vec3(0.62, 0.46, 0.24), bare);
     metal = mix(metal, 1.0, bare);
@@ -222,9 +225,9 @@ void main() {
   rough = sqrt(sqrt(min(rough * rough * rough * rough + bend, 1.0)));
   coatRough = sqrt(sqrt(min(coatRough * coatRough * coatRough * coatRough + bend, 1.0)));
 
-  vec3 n = normalize(uSpin * nModel);
-  vec3 flatN = normalize(uSpin * flatModel);
-  vec3 bent = normalize(uSpin * bentModel);
+  vec3 n = normalize(spin * nModel);
+  vec3 flatN = normalize(spin * flatModel);
+  vec3 bent = normalize(spin * bentModel);
   float nv = clamp(dot(n, toEye), 0.02, 1.0);
   vec3 outLight;
 
@@ -235,12 +238,14 @@ void main() {
     r = normalize(mix(r, n, pow4(rough)));
     // Bumps must not reflect what lies behind the surface
     float horizon = clamp(1.0 + 1.4 * dot(r, flatN), 0.0, 1.0);
-    vec3 f0 = mix(vec3(0.04), colour, metal);
+    // Under a clear coat only the coat shines, the paint below does not reflect again
+    vec3 f0 = mix(vec3(0.04 * (1.0 - coat)), colour, metal);
     vec2 fab = returned(rough, nv);
     vec3 spec = f0 * fab.x + fab.y;
     // Light that bounces more than once between the facets of rough metal
     spec *= 1.0 + f0 * (1.0 / max(fab.x + fab.y, 0.05) - 1.0) * metal;
-    float seen = escape(r, bent, open, rough) * horizon * horizon;
+    // Whether the studio is in sight is a matter of the part, not of each bump on it
+    float seen = escape(normalize(r + 1.5 * reflect(-toEye, flatN)), bent, open, rough) * horizon * horizon;
     // Where a part is in the way, it is seen instead of the studio
     vec3 near = irradiance(normalize(n + bent)) * bounce * open;
     vec3 image = mix(near, radiance(r, rough), seen);
@@ -248,7 +253,7 @@ void main() {
     float turned = (vTurn.w * 255.0 - 128.0) / 127.0;
     if (turned > 0.02 && metal > 0.05) {
       // A lathe leaves fine rings. Their walls tilt both ways, which smears reflections across them
-      vec3 along = normalize(uSpin * (vTurn.xyz * 2.0 - 1.0));
+      vec3 along = normalize(spin * (vTurn.xyz * 2.0 - 1.0));
       vec3 across = normalize(cross(along, n)) * turned;
       float wide = min(rough + 0.16 * turned, 0.6);
       image *= 0.34;
@@ -281,26 +286,53 @@ void main() {
     }
     if (fC.w > 0.5) {
       // Seen through a pane: its two faces reflect the studio, the inner one tinted by a coating
-      vec3 eye = transpose(uSpin) * toEye;
-      vec3 pane = uSpin * (fC.w > 1.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, eye.z > 0.0 ? 1.0 : -1.0));
+      vec3 eye = transpose(spin) * toEye;
+      vec3 pane = spin * (fC.w > 1.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, eye.z > 0.0 ? 1.0 : -1.0));
       float across = clamp(dot(pane, toEye), 0.0, 1.0);
       float share = 0.04 + 0.96 * pow5(1.0 - across);
       vec3 first = radiance(reflect(-toEye, pane), 0.04);
-      vec3 second = radiance(reflect(-toEye, normalize(pane + uSpin * vec3(0.02, 0.03, 0.02))), 0.05);
+      vec3 second = radiance(reflect(-toEye, normalize(pane + spin * vec3(0.02, 0.03, 0.02))), 0.05);
       outLight = outLight * (1.0 - share) + first * share + second * vec3(0.014, 0.011, 0.018);
     }
   }
 
-#ifdef SHELF
   float contact = mix(0.5, 1.0, smoothstep(-2.0, 26.0, vModel.y));
   outLight *= mix(1.0, contact * poolLight(), uGrounded);
-#endif
   gl_FragColor = vec4(outLight, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
 
 `;
+
+/** One row of each table: what a zone is made of. */
+interface Row {
+  a: Vector4;
+  b: Vector4;
+  c: Vector4;
+}
+
+const HIDDEN = -1;
+
+/** Lenses are numbered in the order their zones appear. */
+function rowOf(name: SurfaceName, index: number, all: SurfaceName[], row: Row): Row {
+  const s: Surface = surface(name);
+  const c = scratch.set(s.colour);
+  row.a.set(c.r, c.g, c.b, s.rough);
+  row.b.set(s.metal ?? 0, s.coat ?? 0, s.coatRough ?? 0.2, s.wear ?? 0);
+  const kind =
+    s.kind === "glass"
+      ? 10 + all.slice(0, index).filter((n) => surface(n).kind === "glass").length
+      : s.kind === "behind" ? 1 : s.kind === "under" ? 2 : 0;
+  row.c.set(s.grain ? GRAINS.indexOf(s.grain) : -1, s.tile ?? 20, s.bump ?? 0, kind);
+  return row;
+}
+
+const scratch = new Color();
+const goal: Row = { a: new Vector4(), b: new Vector4(), c: new Vector4() };
+
+/** What a model needs from its file to be drawn. */
+export type Dressed = Pick<CameraModel, "zones" | "glass" | "bent" | "shade" | "low" | "high">;
 
 /**
  * One material for a whole camera. Every vertex carries the number of its zone, and
@@ -311,62 +343,77 @@ void main() {
  * directions of open sky give soft shadows that stay right while the item turns.
  */
 export class PhotoMaterial extends ShaderMaterial {
-  private readonly tables: Record<"a" | "b" | "c", Vector4[]>;
+  private readonly rows: Row[];
 
-  constructor(readonly detail: "hero" | "shelf", poolGlsl = "") {
-    const table = () => Array.from({ length: MAX_ZONES }, () => new Vector4());
-    const tables = { a: table(), b: table(), c: table() };
+  constructor(readonly detail: "hero" | "shelf") {
+    const rows = Array.from({ length: MAX_ZONES }, (): Row => ({ a: new Vector4(), b: new Vector4(), c: new Vector4() }));
     super({
       vertexShader,
-      fragmentShader: fragmentShader.replace("POOL", poolGlsl),
-      defines: detail === "hero" ? { HERO: "" } : { SHELF: "" },
+      fragmentShader,
+      defines: detail === "hero" ? { HERO: "" } : {},
       uniforms: {
         ...light,
-        uA: { value: tables.a },
-        uB: { value: tables.b },
-        uC: { value: tables.c },
-        uSpin: { value: new Matrix3() },
+        ...pool,
+        uA: { value: rows.map((r) => r.a) },
+        uB: { value: rows.map((r) => r.b) },
+        uC: { value: rows.map((r) => r.c) },
         uBent: { value: OPEN },
         uShade: { value: LIT },
         uMiddle: { value: new Vector3() },
         uGlow: { value: 0 },
+        /** 1 while standing on a shelf: lit by the pool of light there, darker toward the base. */
         uGrounded: { value: 1 },
         uGlassA: { value: Array.from({ length: MAX_GLASS }, () => new Vector4()) },
         uGlassB: { value: Array.from({ length: MAX_GLASS }, () => new Vector4()) },
         uCoats: { value: Array.from({ length: MAX_GLASS * 3 }, () => new Vector4()) },
       },
     });
-    this.tables = tables;
+    this.rows = rows;
   }
 
-  /** Points the material at one model: what its zones are made of, its lenses and its baked light. */
-  dress(zones: SurfaceName[], glass: GlassSpec[], baked: { bent: Texture | null; shade: Texture | null; middle?: Vector3 }) {
-    zones.forEach((name, i) => this.setZone(i, surface(name), zoneGlass(name, zones, i)));
-    glass.slice(0, MAX_GLASS).forEach((g, i) => {
-      this.uniforms.uGlassA.value[i].set(...g.at, g.radius);
-      this.uniforms.uGlassB.value[i].set(g.bulge / g.radius, g.depth / g.radius, g.iris / g.radius, g.axis === "y" ? -g.blades : g.blades);
+  /** Points the material at one model. Zones picked by `hidden` are not drawn. */
+  dress(model: Dressed, surfaces: SurfaceName[], hidden: (zone: string) => boolean = () => false) {
+    const u = this.uniforms;
+    surfaces.forEach((name, i) => {
+      rowOf(name, i, surfaces, this.rows[i]);
+      if (hidden(model.zones[i])) this.rows[i].c.w = HIDDEN;
+    });
+    model.glass.slice(0, MAX_GLASS).forEach((g, i) => {
+      u.uGlassA.value[i].set(...g.at, g.radius);
+      u.uGlassB.value[i].set(g.bulge / g.radius, g.depth / g.radius, g.iris / g.radius, g.axis === "y" ? -g.blades : g.blades);
       for (let k = 0; k < 3; k++) {
         const c = scratch.set(g.coats[k] ?? "#7a72a8");
-        this.uniforms.uCoats.value[i * 3 + k].set(c.r, c.g, c.b, g.strength);
+        u.uCoats.value[i * 3 + k].set(c.r, c.g, c.b, g.strength);
       }
     });
-    this.uniforms.uBent.value = baked.bent ?? OPEN;
-    this.uniforms.uShade.value = baked.shade ?? LIT;
-    if (baked.middle) this.uniforms.uMiddle.value.copy(baked.middle);
+    u.uBent.value = model.bent;
+    u.uShade.value = model.shade;
+    u.uMiddle.value.set(...model.low).add(corner.set(...model.high)).multiplyScalar(0.5);
   }
 
-  setZone(i: number, s: Surface, glassIndex = -1) {
-    const c = scratch.set(s.colour);
-    this.tables.a[i].set(c.r, c.g, c.b, s.rough);
-    this.tables.b[i].set(s.metal ?? 0, s.coat ?? 0, s.coatRough ?? 0.2, s.wear ?? 0);
-    const kind = s.kind === "glass" ? 10 + glassIndex : s.kind === "behind" ? 1 : s.kind === "under" ? 2 : 0;
-    this.tables.c[i].set(s.grain ? GRAINS.indexOf(s.grain) : -1, s.tile ?? 20, s.bump ?? 0, kind);
+  /** Eases toward other surfaces. Returns true while there is still a visible difference. */
+  approach(surfaces: SurfaceName[], amount: number): boolean {
+    let moving = false;
+    surfaces.forEach((name, i) => {
+      const row = this.rows[i];
+      rowOf(name, i, surfaces, goal);
+      if (row.c.w !== HIDDEN) row.c.copy(goal.c);
+      const near = far(row.a, goal.a) + far(row.b, goal.b) < 0.006;
+      row.a.lerp(goal.a, near ? 1 : amount);
+      row.b.lerp(goal.b, near ? 1 : amount);
+      if (!near) moving = true;
+    });
+    return moving;
+  }
+
+  set grounded(value: number) {
+    this.uniforms.uGrounded.value = value;
+  }
+
+  set glow(value: number) {
+    this.uniforms.uGlow.value = value;
   }
 }
 
-const scratch = new Color();
-
-/** Lenses are numbered in the order their zones appear. */
-function zoneGlass(name: SurfaceName, zones: SurfaceName[], index: number) {
-  return name === "glass" ? zones.slice(0, index).filter((z) => z === "glass").length : -1;
-}
+const corner = new Vector3();
+const far = (p: Vector4, q: Vector4) => Math.abs(p.x - q.x) + Math.abs(p.y - q.y) + Math.abs(p.z - q.z) + Math.abs(p.w - q.w);

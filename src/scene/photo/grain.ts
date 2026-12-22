@@ -18,42 +18,57 @@ import { GRAINS, type Grain } from "./surfaces";
 
 /**
  * Surface patterns, drawn once on the graphics chip into one layered texture, so
- * nothing has to be downloaded. Red and green hold the slope, blue the height and
- * alpha a slow variation used for smudges and uneven sheen.
+ * nothing has to be downloaded. Red and green hold the slope, blue how much
+ * light reaches the bottom of folds and pits, and alpha a slow variation used for smudges and uneven sheen.
  */
 
 const SIZE = 1024;
 
 interface Recipe {
-  /** Cells across and down one repeat. */
+  /** Pads across and down one repeat. */
   cells: [number, number];
   /** 0 is a regular grid, 1 is fully random. */
   jitter: number;
-  /** How far the cells are pulled out of shape. */
+  /** How far the pads are pulled out of shape. */
   warp: number;
-  /** 2 makes round domes, larger numbers make flat islands with steep sides. */
-  plateau: number;
-  /** How much of the height is folds and wrinkles on top of the cells. */
+  /** The fold between two pads: how sharp it is, and how deep as a share of the full height. */
+  sharp: number;
+  fold: number;
+  /** How much each pad swells toward its middle. */
+  swell: number;
+  /** How many folds fade out, so that neighbours run into each other. */
+  merge: number;
+  /** From 0 to 1, how much weaker the upright folds are. Hides are stretched one way. */
+  lying: number;
+  /** How far the folds break up into short strokes. */
+  broken: number;
+  /** Fine wrinkles on top of the pads. */
   wrinkle: number;
-  /** Height of a cell as a share of its width. */
+  /** Full height as a share of the width of a pad. */
   relief: number;
   /** How far apart the samples for the slope lie, in texels. More is softer. */
   soft: number;
+  /** Pin holes where folds meet. */
+  holes?: number;
   /** Tiny dark pits, as metal gets with age. */
   pits?: number;
 }
 
 const RECIPES: Record<Grain, Recipe> = {
-  // Leitz vulcanite: swollen, slightly shiny pebbles with soft valleys
-  pebble: { cells: [23, 26], jitter: 0.8, warp: 0.55, plateau: 3.1, wrinkle: 0.13, relief: 0.31, soft: 2 },
+  // Leitz vulcanite: rough pads in rows, short deep folds lying down, weaker ones standing
+  shark: { cells: [18, 25], jitter: 0.72, warp: 0.5, sharp: 5.4, fold: 0.66, swell: 0.36, merge: 0.55, lying: 0.35, broken: 0.6, wrinkle: 0.3, relief: 0.4, soft: 1.5, holes: 0.7 },
+  // Swollen round pebbles, as on the twin lens reflexes
+  pebble: { cells: [30, 33], jitter: 0.8, warp: 0.45, sharp: 4, fold: 0.42, swell: 0.6, merge: 0.35, lying: 0.1, broken: 0.35, wrinkle: 0.36, relief: 0.5, soft: 1.4, holes: 0.5 },
   // Real leather: flat, irregular islands with a net of thin creases
-  hide: { cells: [30, 34], jitter: 1, warp: 0.9, plateau: 7, wrinkle: 0.2, relief: 0.16, soft: 1.5 },
-  // Moulded leatherette of Japanese SLRs: small and even
-  fine: { cells: [34, 38], jitter: 0.95, warp: 0.7, plateau: 4, wrinkle: 0.14, relief: 0.24, soft: 1.5 },
+  hide: { cells: [27, 31], jitter: 1, warp: 1, sharp: 7, fold: 0.42, swell: 0.3, merge: 0.6, lying: 0.15, broken: 0.6, wrinkle: 0.24, relief: 0.28, soft: 1.5, holes: 0.3 },
+  // Moulded leatherette of Japanese SLRs: small pads with steep sides
+  fine: { cells: [28, 31], jitter: 0.92, warp: 0.55, sharp: 4, fold: 0.46, swell: 0.56, merge: 0.4, lying: 0.1, broken: 0.35, wrinkle: 0.12, relief: 0.46, soft: 1.6, holes: 0.6 },
+  // Older leatherette: low bumps lying down, with pin holes between them
+  dimple: { cells: [23, 34], jitter: 0.9, warp: 0.5, sharp: 4.4, fold: 0.7, swell: 0.26, merge: 0.75, lying: 0.45, broken: 0.75, wrinkle: 0.08, relief: 0.42, soft: 1.7, holes: 1 },
   // Texture of a moulded plastic shell
-  cast: { cells: [84, 84], jitter: 1, warp: 0.5, plateau: 2, wrinkle: 0.3, relief: 0.2, soft: 1 },
+  cast: { cells: [84, 84], jitter: 1, warp: 0.5, sharp: 3, fold: 0, swell: 0.7, merge: 0.2, lying: 0, broken: 0, wrinkle: 0.3, relief: 0.2, soft: 1 },
   // Bead blasted metal before plating
-  satin: { cells: [150, 150], jitter: 1, warp: 0.8, plateau: 2, wrinkle: 0.6, relief: 0.12, soft: 1, pits: 1 },
+  satin: { cells: [150, 150], jitter: 1, warp: 0.8, sharp: 3, fold: 0, swell: 0.4, merge: 0, lying: 0, broken: 0, wrinkle: 0.6, relief: 0.12, soft: 1, pits: 1 },
 };
 
 const COMMON = /* glsl */ `
@@ -65,7 +80,7 @@ const heightShader = /* glsl */ `${COMMON}
 in vec2 vUv;
 out vec4 outColor;
 uniform vec2 uCells;
-uniform float uJitter, uWarp, uPlateau, uWrinkle, uSeed, uPits;
+uniform float uJitter, uWarp, uSharp, uFold, uSwell, uMerge, uLying, uBroken, uWrinkle, uSeed, uHoles, uPits;
 
 uint mixBits(uint h) {
   h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
@@ -84,38 +99,73 @@ float noise(vec2 p, ivec2 period, int salt) {
   float c = rnd(i + ivec2(0, 1), period, salt).x, d = rnd(i + ivec2(1, 1), period, salt).x;
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
-/** Distance to the own centre as a share of the distance to the neighbours: 0 in the middle, 1 at the border. */
-float cells(vec2 p, ivec2 period, int salt, out float size) {
-  ivec2 i = ivec2(floor(p));
-  vec2 f = fract(p);
-  float d[25];
-  float near = 9.0;
-  int own = 0;
-  for (int k = 0; k < 25; k++) {
-    ivec2 g = ivec2(k % 5 - 2, k / 5 - 2);
-    vec2 r = vec2(g) + 0.5 + (rnd(i + g, period, salt) - 0.5) * uJitter - f;
-    d[k] = length(r);
-    if (d[k] < near) { near = d[k]; own = k; }
+/**
+ * Every pad pulls on a point, the near ones most. Where two pull equally hard lies the fold
+ * between them, and each fold has a depth of its own. x is the sharp crease, y the broad
+ * valley around it, z the height of the pad, w how close three pads meet.
+ */
+vec4 pads(vec2 p, ivec2 period) {
+  ivec2 i = ivec2(floor(p - 0.5));
+  vec2 f = p - vec2(i);
+  float d[5];
+  ivec2 id[5];
+  vec2 at[5];
+  for (int k = 0; k < 5; k++) d[k] = 9.0;
+  for (int k = 0; k < 16; k++) {
+    ivec2 g = ivec2(k % 4 - 1, k / 4 - 1);
+    vec2 c = vec2(g) + 0.5 + (rnd(i + g, period, 1) - 0.5) * uJitter;
+    float r = length(c - f);
+    // Keep the five nearest, in order
+    ivec2 own = ((i + g) % period + period) % period;
+    for (int j = 0; j < 5; j++) {
+      if (r < d[j]) {
+        float r2 = d[j]; ivec2 o2 = id[j]; vec2 c2 = at[j];
+        d[j] = r; id[j] = own; at[j] = c;
+        r = r2; own = o2; c = c2;
+      }
+    }
   }
-  size = rnd(i + ivec2(own % 5 - 2, own / 5 - 2), period, salt + 1).x;
-  // A soft minimum over the neighbours, so cells swell evenly instead of showing facets
-  float sum = 0.0;
-  for (int k = 0; k < 25; k++) if (k != own) sum += exp(-11.0 * (d[k] - near));
-  return near / max(near - log(max(sum, 1e-6)) / 11.0, near + 1e-3);
+  float a[5], b[5];
+  float sa = 0.0, sb = 0.0;
+  for (int k = 0; k < 5; k++) {
+    a[k] = exp(-uSharp * 2.0 * (d[k] - d[0]));
+    b[k] = exp(-4.5 * (d[k] - d[0]));
+    sa += a[k];
+    sb += b[k];
+  }
+  vec4 o = vec4(0.0);
+  for (int k = 0; k < 5; k++) {
+    o.z += b[k] / sb * rnd(id[k], period, 2).x;
+    for (int j = 0; j < k; j++) {
+      ivec2 pair = id[k] + id[j];
+      float deep = rnd(pair + ivec2(id[k].x * id[j].x, id[k].y * id[j].y), ivec2(4093), 3).x;
+      deep = mix(1.0, smoothstep(0.05, 0.85, deep), uMerge);
+      vec2 e = normalize(at[k] - at[j]);
+      deep *= mix(1.0 - uLying, 1.0, abs(e.y));
+      o.x += 4.0 * deep * a[k] * a[j] / (sa * sa);
+      o.y += 4.0 * mix(0.35, 1.0, deep) * b[k] * b[j] / (sb * sb);
+    }
+  }
+  o.w = 27.0 * a[0] * a[1] * a[2] / (sa * sa * sa);
+  return o;
 }
 void main() {
   vec2 p = vUv * uCells;
   ivec2 period = ivec2(uCells);
   vec2 w = vec2(noise(p, period, 11), noise(p, period, 12)) - 0.5;
   w += 0.5 * (vec2(noise(p * 2.0, period * 2, 13), noise(p * 2.0, period * 2, 14)) - 0.5);
-  float size;
-  float border = clamp(cells(p + w * uWarp, period, 1, size), 0.0, 1.0);
-  float h = (1.0 - pow(border, uPlateau)) * mix(0.78, 1.0, size);
-  h = h * (1.0 - uWrinkle) + uWrinkle * (0.6 * noise(p * 3.0, period * 3, 21) + 0.4 * noise(p * 7.0, period * 7, 22));
+  vec4 pad = pads(p + w * uWarp, period);
+  float ripple = 0.5 * noise(p * 3.0, period * 3, 21) + 0.3 * noise(p * 6.0, period * 6, 22) + 0.2 * noise(p * 13.0, period * 13, 23);
+  // Folds come and go along their length, and turn into pin holes where three meet
+  float there = mix(1.0, smoothstep(0.36, 0.66, 0.7 * noise(p * vec2(1.0, 2.0), period * ivec2(1, 2), 25) + 0.3 * noise(p * 3.0, period * 3, 26)), uBroken);
+  float hole = uHoles * smoothstep(0.3, 0.95, pad.w) * smoothstep(0.35, 0.6, noise(p * 1.0, period, 24));
+  float fold = pad.x * there;
+  float h = 0.86 - uFold * fold - uSwell * pad.y * mix(0.6, 1.0, there) + 0.14 * (pad.z - 0.5) + uWrinkle * (ripple - 0.5) - 0.3 * hole;
+  float shade = clamp(0.75 * fold * uFold + 0.2 * pad.y * uSwell + 0.6 * hole, 0.0, 1.0);
   float slow = noise(vUv * 5.0, ivec2(5), 31) * 0.5 + noise(vUv * 11.0, ivec2(11), 32) * 0.3 + noise(vUv * 27.0, ivec2(27), 33) * 0.2;
-  float pit = 0.0;
   if (uPits > 0.0) {
     // Specks gather in loose clouds
+    shade = 0.0;
     float cloud = smoothstep(0.55, 0.85, noise(vUv * 6.0, ivec2(6), 41));
     ivec2 grid = ivec2(170);
     vec2 q = vUv * vec2(grid);
@@ -123,13 +173,13 @@ void main() {
     for (int k = 0; k < 9; k++) {
       ivec2 g = c + ivec2(k % 3 - 1, k / 3 - 1);
       vec2 r = rnd(g, grid, 42), s = rnd(g, grid, 43);
-      float there = step(0.988 - 0.13 * cloud, s.x);
-      pit = max(pit, there * smoothstep(0.75, 0.35, length(q - vec2(g) - r) / mix(0.3, 0.95, s.y * s.y * s.y)));
+      float there = step(0.996 - 0.045 * cloud, s.x);
+      shade = max(shade, there * smoothstep(0.75, 0.35, length(q - vec2(g) - r) / mix(0.3, 0.95, s.y * s.y * s.y)));
     }
   }
   // Height in 16 bits, spread over two channels
   float v = clamp(h, 0.0, 1.0) * 65535.0;
-  outColor = vec4(floor(v / 256.0) / 255.0, mod(v, 256.0) / 255.0, slow, pit);
+  outColor = vec4(floor(v / 256.0) / 255.0, mod(v, 256.0) / 255.0, slow, shade);
 }
 `;
 
@@ -139,7 +189,7 @@ in vec2 vUv;
 out vec4 outColor;
 uniform sampler2D uHeight;
 uniform vec2 uScale;
-uniform float uSoft, uPits;
+uniform float uSoft;
 float at(ivec2 p) {
   vec2 c = texelFetch(uHeight, (p + ${SIZE}) % ${SIZE}, 0).rg;
   return (floor(c.r * 255.0 + 0.5) * 256.0 + c.g * 255.0) / 65535.0;
@@ -147,20 +197,17 @@ float at(ivec2 p) {
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec2 slope = vec2(0.0);
-  float mean = 0.0, total = 0.0, weight = 0.0;
+  float weight = 0.0;
   for (int y = -4; y <= 4; y++) for (int x = -4; x <= 4; x++) {
     vec2 d = vec2(x, y);
     float g = exp(-dot(d, d) / (2.0 * uSoft * uSoft));
     float h = at(p + ivec2(x, y));
     slope += d * g * h;
     weight += d.x * d.x * g;
-    mean += h * g;
-    total += g;
   }
   vec4 own = texelFetch(uHeight, p, 0);
   slope = clamp(slope / weight * uScale, -2.0, 2.0);
-  // Pits show as dark specks, so they lower the height that the metal reads as brightness
-  outColor = vec4(slope * 0.25 + 0.5, uPits > 0.0 ? 1.0 - own.a : mean / total, own.b);
+  outColor = vec4(slope * 0.25 + 0.5, 1.0 - own.a, own.b);
 }
 `;
 
@@ -184,8 +231,8 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
       depthWrite: false,
       uniforms: Object.fromEntries(Object.entries(uniforms).map(([name, value]) => [name, { value }])),
     });
-  const first = draw(heightShader, { uCells: new Vector2(), uJitter: 0, uWarp: 0, uPlateau: 0, uWrinkle: 0, uSeed: 0, uPits: 0 });
-  const second = draw(slopeShader, { uHeight: height.texture, uScale: new Vector2(), uSoft: 1, uPits: 0 });
+  const first = draw(heightShader, { uCells: new Vector2(), uJitter: 0, uWarp: 0, uSharp: 0, uFold: 0, uSwell: 0, uMerge: 0, uLying: 0, uBroken: 0, uWrinkle: 0, uSeed: 0, uHoles: 0, uPits: 0 });
+  const second = draw(slopeShader, { uHeight: height.texture, uScale: new Vector2(), uSoft: 1 });
   const quad = new Mesh(new PlaneGeometry(2, 2), first);
   quad.frustumCulled = false;
   const camera = new OrthographicCamera();
@@ -196,7 +243,13 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
     a.uCells.value.set(...r.cells);
     a.uJitter.value = r.jitter;
     a.uWarp.value = r.warp;
-    a.uPlateau.value = r.plateau;
+    a.uSharp.value = r.sharp;
+    a.uFold.value = r.fold;
+    a.uSwell.value = r.swell;
+    a.uMerge.value = r.merge;
+    a.uLying.value = r.lying;
+    a.uBroken.value = r.broken;
+    a.uHoles.value = r.holes ?? 0;
     a.uWrinkle.value = r.wrinkle;
     a.uSeed.value = layer + 1;
     a.uPits.value = r.pits ?? 0;
@@ -207,7 +260,6 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
     // From height per texel to height per width of a cell
     b.uScale.value.set((r.relief * SIZE) / r.cells[0], (r.relief * SIZE) / r.cells[1]);
     b.uSoft.value = r.soft;
-    b.uPits.value = r.pits ?? 0;
     quad.material = second;
     renderer.setRenderTarget(target, layer);
     renderer.render(quad, camera);

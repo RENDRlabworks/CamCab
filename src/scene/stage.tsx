@@ -3,18 +3,20 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { Group, Mesh } from "three";
-import { TEMPLATES, type Finish, type Size, type Template } from "@/lib/catalogue";
+import type { Finish, Size, Template } from "@/lib/catalogue";
+import { hides, type LibraryModel } from "@/lib/library";
 import { useEntry, useStore } from "@/lib/store";
 import { BackdropMaterial } from "./backdrop";
-import { lift, shelfSpot, shelfYaw } from "./items";
+import { surfacesOf } from "./finishes";
+import { bodyOf, extent, lift, middleOf, shelfSpot, shelfYaw, unitOf, type Named } from "./items";
 import { distanceFor, fromScreen, ORDER, shelfY, SIZE_SCALE, toScreen, view, type Metrics } from "./layout";
-import { modelGeometry } from "./models";
 import { clamp, follow, mix, prefersReducedMotion, smooth, spring, step, type Spring } from "./motion";
-import { SlotMaterial } from "./slot-material";
+import type { CameraModel } from "./photo/load";
+import { PhotoMaterial } from "./photo/material";
+import { heroModel, shelfModel } from "./photo/models";
 import { area, coast, present, spin, spot } from "./stage-state";
 
-interface Look {
-  template: Template;
+interface Look extends Named {
   finish: Finish;
   size: Size;
 }
@@ -35,6 +37,8 @@ interface Act {
   /** Pixels per model unit. */
   zoom: Spring;
   bob: number;
+  /** The model on stage right now, and what it is dressed as. */
+  shown: { item: LibraryModel; model: CameraModel; as: string } | null;
 }
 
 /** Radians. Lenses lean toward the viewer so the glass shows. */
@@ -58,19 +62,23 @@ function useSubject(): (Look & { id: string | null }) | null {
   const entry = useEntry(id);
   if (current.name === "rack") return null;
   const look = (current.name === "form" && draft) || entry;
-  return look ? { id, template: look.template, finish: look.finish, size: look.size } : null;
+  if (!look) return null;
+  const { make, model, year, template, finish, size } = look;
+  return { id, make, model, year, template, finish, size };
 }
 
 /** Fits an item into the free part of the screen, whichever way it is turned. */
-function framing(template: Template, m: Metrics) {
-  const box = modelGeometry(template, "hero").boundingBox;
-  const across = box ? Math.max(box.max.x - box.min.x, (box.max.z - box.min.z) * 1.1) : 1.4;
-  const tall = box ? box.max.y : 1;
+function framing(item: LibraryModel, m: Metrics) {
+  const [wide, tall, deep] = extent(item);
+  const across = Math.max(wide, deep * 1.1);
+  const unit = unitOf(item);
   const free = area.bottom - area.top;
+  // Pixels per millimetre, so a lens may come closer than a camera but not without limit
+  const close = Math.min((Math.min(m.width, 560) * 0.74) / across, (free * 0.66) / tall, 4.2);
   return {
     y: (area.top + area.bottom) / 2,
-    zoom: Math.min((Math.min(m.width, 560) * 0.72) / across, (free * 0.66) / tall, 260),
-    reach: Math.max(across, tall) / 2,
+    zoom: close / unit,
+    reach: (Math.max(across, tall) * unit) / 2,
   };
 }
 
@@ -88,7 +96,7 @@ export function Stage() {
   const act = useRef<Act | null>(null);
 
   const material = useMemo(() => {
-    const m = new SlotMaterial("black", true);
+    const m = new PhotoMaterial("hero");
     // Drawn after the backdrop, still tested against the rack in front of it
     m.transparent = true;
     return m;
@@ -104,18 +112,9 @@ export function Stage() {
     [material, backdrop],
   );
 
-  // Builds shaders and close-up models ahead of the first tap
+  // Builds the shaders ahead of the first tap
   useEffect(() => {
-    let next = 0;
-    let timer = 0;
-    const warm = () => {
-      if (next === 0) void gl.compileAsync(scene, camera).catch(() => undefined);
-      if (next < TEMPLATES.length) {
-        modelGeometry(TEMPLATES[next++], "hero");
-        timer = window.setTimeout(warm, 60);
-      }
-    };
-    timer = window.setTimeout(warm, 400);
+    const timer = window.setTimeout(() => void gl.compileAsync(scene, camera).catch(() => undefined), 400);
     return () => window.clearTimeout(timer);
   }, [gl, scene, camera]);
 
@@ -127,7 +126,7 @@ export function Stage() {
       const returning = now !== null && now.id === subject.id && now.phase === "back";
       const fromShelf = subject.id !== null;
       const still = prefersReducedMotion();
-      const frame = framing(subject.template, view.metrics);
+      const frame = framing(bodyOf(subject).model, view.metrics);
       const pose = POSE[subject.template];
       act.current = {
         id: subject.id,
@@ -140,9 +139,9 @@ export function Stage() {
         y: spring(frame.y),
         zoom: spring(frame.zoom),
         bob: 0,
+        shown: returning ? now.shown : null,
       };
       present(pose.yaw, pose.pitch, still ? 0 : fromShelf ? 0.9 : 1.4);
-      material.setFinish(subject.finish);
       lift.id = subject.id;
     } else if (now) {
       if (landing) now.id = landing;
@@ -164,7 +163,6 @@ export function Stage() {
     if (now.look.template !== subject.template) {
       const pose = POSE[subject.template];
       present(pose.yaw, pose.pitch, prefersReducedMotion() ? 0 : 1.1);
-      now.here.value = Math.min(now.here.value, 0.82);
     }
     now.look = subject;
     spin.idle = 0;
@@ -174,7 +172,7 @@ export function Stage() {
   useFrame(({ viewport, clock }, delta) => {
     const now = act.current;
     if (!group.current || !model.current || !layer.current) return;
-    group.current.visible = now !== null;
+    group.current.visible = now?.shown != null;
     layer.current.visible = now !== null;
     if (!now) return;
 
@@ -182,8 +180,22 @@ export function Stage() {
     const m = view.metrics;
     const still = prefersReducedMotion();
     const { look, phase } = now;
-    const frame = framing(look.template, m);
+    const { model: item, names } = bodyOf(look);
     let moving = false;
+
+    // The full model as soon as it is here, the one from the shelf until then
+    const best = heroModel(item) ?? shelfModel(item);
+    const as = `${item.id}/${names}`;
+    if (best && (now.shown?.model !== best || now.shown.as !== as)) {
+      if (now.shown && now.shown.item !== item && !still) now.here.value = Math.min(now.here.value, 0.82);
+      now.shown = { item, model: best, as };
+      material.dress(best, surfacesOf(best, look.finish), (zone) => hides(names, zone));
+      model.current.geometry = best.geometry;
+      group.current.visible = true;
+    }
+    const { shown } = now;
+    const standIn = shown?.item ?? item;
+    const frame = framing(standIn, m);
     const go = (s: Spring, target: number, stiffness: number, rest?: number) => {
       if (still) {
         s.value = target;
@@ -191,12 +203,12 @@ export function Stage() {
       } else if (follow(s, target, stiffness, dt, rest)) moving = true;
     };
     go(now.out, phase === "back" ? 0 : 1, phase === "back" ? 130 : 105);
-    go(now.here, phase === "gone" ? 0 : 1, 240);
+    go(now.here, phase === "gone" || !shown ? 0 : 1, 240);
     go(now.dim, phase === "up" ? 1 : 0, phase === "up" ? 110 : 160, 0.002);
     go(now.size, SIZE_SCALE[look.size], 240);
     go(now.y, frame.y, 170, 0.1);
     go(now.zoom, frame.zoom, 170, 0.1);
-    if (material.approachFinish(look.finish, 1 - Math.exp(-dt * 13))) moving = true;
+    if (shown && material.approach(surfacesOf(shown.model, look.finish), still ? 1 : 1 - Math.exp(-dt * 13))) moving = true;
 
     const index = now.id === null ? -1 : entries.findIndex((e) => e.id === now.id);
     const home = phase === "back" ? now.out.value === 0 : phase === "gone" && now.here.value === 0;
@@ -226,8 +238,8 @@ export function Stage() {
     // Path: clear of the shelf first, then up to the middle of the screen
     const out = now.out.value;
     const flight = Math.pow(clamp((out - 0.05) / 0.95, 0, 1), 1.25);
-    const box = modelGeometry(look.template, "hero").boundingBox;
-    const middle = (box?.max.y ?? 1) / 2;
+    const unit = unitOf(standIn);
+    const middle = middleOf(standIn);
     const size = now.size.value;
     const zoom = now.zoom.value * (size / SIZE_SCALE.medium);
     const ideal = distanceFor(zoom, m) * size;
@@ -241,7 +253,7 @@ export function Stage() {
       const clear = smooth(0, 0.3, out);
       const from = toScreen(
         seat.x,
-        shelfY(seat.row, view.head, m) + middle * size + clear * 0.14,
+        shelfY(seat.row, view.head, m) + middle[1] * unit * size + clear * 0.14,
         seat.z + clear * 1.5,
         view.scroll,
         m,
@@ -259,12 +271,12 @@ export function Stage() {
     group.current.position.set(at.x, at.y, at.z);
     group.current.scale.setScalar(Math.max(0.0001, size * now.here.value * mix(1, near / ideal, flight)));
     group.current.rotation.set(spin.pitch * flight, yaw, 0);
-    model.current.geometry = modelGeometry(look.template, "hero");
-    model.current.position.y = -middle;
+    model.current.scale.setScalar(unit);
+    model.current.position.set(-middle[0] * unit, -middle[1] * unit, -middle[2] * unit);
 
     const glow = smooth(0.12, 0.95, out) * now.dim.value * now.here.value;
     material.grounded = 1 - smooth(0, 0.3, out);
-    material.glow = glow * (theme === "light" ? 0.3 : 1);
+    material.glow = glow * (theme === "light" ? 0.25 : 0.4);
     if (lift.id !== null) lift.amount = smooth(0, 0.3, out);
 
     const ratio = viewport.dpr;
@@ -286,7 +298,7 @@ export function Stage() {
         <planeGeometry args={[2, 2]} />
       </mesh>
       <group ref={group} visible={false}>
-        <mesh ref={model} material={material} renderOrder={11} geometry={modelGeometry("slr", "rack")} />
+        <mesh ref={model} material={material} renderOrder={11} />
       </group>
     </>
   );

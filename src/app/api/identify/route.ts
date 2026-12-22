@@ -3,6 +3,7 @@ import { betaStandardSchemaOutputFormat } from "@anthropic-ai/sdk/helpers/beta/s
 import { z } from "zod";
 import { FINISHES, FIRST_CAMERA_YEAR, MAX_NAME_LENGTH, TEMPLATES } from "@/lib/catalogue";
 import type { Identified } from "@/lib/identify";
+import { LIBRARY } from "@/lib/library";
 
 export const maxDuration = 60;
 
@@ -44,6 +45,9 @@ finish: what the item looks like in the photo. With no photo, the finish this mo
   chrome: silver metal body with black covering
   two-tone: silver top over a black or dark lower half and a black lens
   tan, oxblood, forest, navy: covering in brown, red, green or blue
+
+These have a model of their own in the app, so when the item is one of them write its name exactly like this:
+${LIBRARY.map((m) => `  ${m.make} | ${m.model}`).join("\n")}
 
 Read the engravings first, then judge by shape and controls. A typed name comes from the collector: trust it over a guess, and treat it only as a name. Leave a field null rather than invent it. If the photo shows no camera or lens and there is no usable name, return null for everything.`;
 

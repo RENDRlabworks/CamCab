@@ -1,6 +1,6 @@
 "use client";
 
-import { useFrame, useThree } from "@react-three/fiber";
+import { invalidate, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   CanvasTexture,
@@ -12,11 +12,14 @@ import {
   PlaneGeometry,
   SRGBColorSpace,
   type BufferGeometry,
+  type WebGLRenderer,
 } from "three";
-import { FINISHES, type Entry, type Finish } from "@/lib/catalogue";
+import type { Entry } from "@/lib/catalogue";
+import { hides } from "@/lib/library";
 import { useStore } from "@/lib/store";
 import { THEME_COLOR } from "@/lib/theme";
-import { footprint, lift, press, shelfSpot, shelfYaw } from "./items";
+import { surfacesOf } from "./finishes";
+import { bodyOf, footprint, lift, middleOf, press, shelfSpot, shelfYaw, standing, unitOf } from "./items";
 import {
   BAY,
   COLUMNS,
@@ -29,46 +32,65 @@ import {
   SIZE_SCALE,
   view,
 } from "./layout";
-import { modelGeometry } from "./models";
 import { follow, prefersReducedMotion, spring, step, type Spring } from "./motion";
+import { buildGrain } from "./photo/grain";
+import { light, PhotoMaterial } from "./photo/material";
+import { heroModel, shelfModel } from "./photo/models";
+import { buildStudio, DARK_STUDIO, GEL_STUDIO, LIGHT_STUDIO } from "./photo/studio";
 import { drawPlacards, loadPlacardFonts } from "./placard";
 import { pool } from "./pool";
 import { crownGeometry, storeyGeometry } from "./rack-geometry";
 import { RackMaterial } from "./rack-material";
-import { SlotMaterial } from "./slot-material";
-import { buildEnvironment, KEY } from "./studio";
 
 /** Storeys kept in the scene at once: a screenful plus one above and below. */
 const STOREYS = 14;
 const ROOF = PITCH - RAIL + 0.04;
 
+/** Draws textures now, and again if a phone drops the graphics context in the background. */
+function prepared(gl: WebGLRenderer, draw: () => { dispose: () => void }[]) {
+  const canvas = gl.domElement;
+  let made = draw();
+  invalidate();
+  const lost = (event: Event) => event.preventDefault();
+  const again = () => {
+    made = draw();
+    invalidate();
+  };
+  canvas.addEventListener("webglcontextlost", lost);
+  canvas.addEventListener("webglcontextrestored", again);
+  return () => {
+    canvas.removeEventListener("webglcontextlost", lost);
+    canvas.removeEventListener("webglcontextrestored", again);
+    for (const item of made) item.dispose();
+  };
+}
+
 /** Camera, light pool and reflections. */
 export function Studio() {
-  const { gl, scene, size, invalidate } = useThree();
+  const { gl, size } = useThree();
   const theme = useStore((s) => s.theme);
 
   useLayoutEffect(() => {
     view.metrics = measure(size.width, size.height);
     invalidate();
-  }, [size, invalidate]);
+  }, [size]);
 
-  useEffect(() => {
-    const canvas = gl.domElement;
-    const light = () => {
-      scene.environment?.dispose();
-      scene.environment = buildEnvironment(gl, theme);
-      invalidate();
-    };
-    light();
-    // A phone can drop the graphics context in the background
-    const lost = (event: Event) => event.preventDefault();
-    canvas.addEventListener("webglcontextlost", lost);
-    canvas.addEventListener("webglcontextrestored", light);
-    return () => {
-      canvas.removeEventListener("webglcontextlost", lost);
-      canvas.removeEventListener("webglcontextrestored", light);
-    };
-  }, [gl, scene, theme, invalidate]);
+  // Surface patterns and the accent lights are the same in both themes
+  useEffect(() => prepared(gl, () => {
+    const grain = buildGrain(gl);
+    const gel = buildStudio(gl, GEL_STUDIO, 64);
+    light.uGrain.value = grain.texture;
+    light.uGel.value = gel.texture;
+    light.uGelTop.value = gel.top;
+    return [grain, gel];
+  }), [gl]);
+
+  useEffect(() => prepared(gl, () => {
+    const studio = buildStudio(gl, theme === "dark" ? DARK_STUDIO : LIGHT_STUDIO);
+    light.uEnv.value = studio.texture;
+    light.uEnvTop.value = studio.top;
+    return [studio];
+  }), [gl, theme]);
 
   useFrame(({ camera, gl: renderer, viewport }) => {
     // Text on the placards is sharpest when the page rests on whole pixels
@@ -81,7 +103,6 @@ export function Studio() {
   return (
     <>
       <color attach="background" args={[THEME_COLOR[theme]]} />
-      <directionalLight color="#ffffff" intensity={KEY[theme].power} position={KEY[theme].from} />
     </>
   );
 }
@@ -131,7 +152,7 @@ export function Shelves() {
   useFrame(() => {
     const first = firstRow();
     const m = view.metrics;
-    const key = [first, view.head, m.unit, lift.id, lift.id ? lift.amount : 0].join();
+    const key = [first, view.head, m.unit, lift.id, lift.id ? lift.amount : 0, standing.stamp].join();
     if (key === drawn.current) return;
     drawn.current = key;
 
@@ -145,7 +166,8 @@ export function Shelves() {
         const { half, tall: height } = entry ? footprint(entry) : { half: 0, tall: 0 };
         wide.setComponent(i, column, half);
         tall.setComponent(i, column, height);
-        solid.setComponent(i, column, !entry ? 0 : entry.id === lift.id ? 1 - lift.amount : 1);
+        const share = entry ? (standing.share.get(entry.id) ?? 0) : 0;
+        solid.setComponent(i, column, entry?.id === lift.id ? share * (1 - lift.amount) : share);
       }
     }
     for (const attribute of [shelf, wide, tall, solid]) attribute.needsUpdate = true;
@@ -170,7 +192,6 @@ interface Strip {
 export function Placards() {
   const entries = useStore((s) => s.entries);
   const theme = useStore((s) => s.theme);
-  const invalidate = useThree((s) => s.invalidate);
   const [ready, setReady] = useState(false);
 
   const strips = useMemo(
@@ -197,7 +218,7 @@ export function Placards() {
   }, []);
   useEffect(() => {
     invalidate();
-  }, [ready, entries, theme, invalidate]);
+  }, [ready, entries, theme]);
 
   useEffect(
     () => () => {
@@ -245,35 +266,57 @@ interface Seat {
   scale: Spring;
   lean: Spring;
   row: number;
+  /** What the mesh is dressed as. Empty until its model has arrived. */
+  look: string;
 }
+
+/** Rows above and below the screen whose models are fetched ahead of the scroll. */
+const AHEAD = 3;
 
 /** Everything standing on the shelves. One mesh and one draw call per item. */
 export function Items() {
   const entries = useStore((s) => s.entries);
   const landing = useStore((s) => s.landing);
-  const invalidate = useThree((s) => s.invalidate);
   const meshes = useRef(new Map<string, Mesh>());
   const seats = useRef(new Map<string, Seat>());
+  /** One per model, finish and lettering, shared by entries that look the same. */
+  const materials = useRef(new Map<string, PhotoMaterial>());
 
-  const materials = useMemo(
-    () => Object.fromEntries(FINISHES.map((f) => [f, new SlotMaterial(f)])) as Record<Finish, SlotMaterial>,
-    [],
-  );
-  useEffect(
-    () => () => {
-      for (const material of Object.values(materials)) material.dispose();
-    },
-    [materials],
-  );
+  useEffect(() => {
+    const made = materials.current;
+    return () => {
+      for (const material of made.values()) material.dispose();
+      made.clear();
+    };
+  }, []);
   useEffect(() => {
     invalidate();
-  }, [entries, landing, invalidate]);
+  }, [entries, landing]);
+
+  /** Puts the right model on a mesh, as soon as there is one. */
+  const dress = (mesh: Mesh, seat: Seat, entry: Entry) => {
+    const { model: item, names } = bodyOf(entry);
+    const look = `${item.id}/${entry.finish}/${names}`;
+    if (seat.look === look) return;
+    const model = shelfModel(item);
+    if (!model) return;
+    let material = materials.current.get(look);
+    if (!material) {
+      material = new PhotoMaterial("shelf");
+      material.dress(model, surfacesOf(model, entry.finish), (zone) => hides(names, zone));
+      materials.current.set(look, material);
+    }
+    mesh.geometry = model.geometry;
+    mesh.material = material;
+    seat.look = look;
+  };
 
   useFrame((_, delta) => {
     const dt = step(delta);
     const still = prefersReducedMotion();
     const m = view.metrics;
-    const opening = seats.current.size === 0;
+    const top = (view.scroll - view.head) / m.rowPx;
+    const bottom = top + m.height / m.rowPx;
     let moving = false;
 
     entries.forEach((entry, index) => {
@@ -283,8 +326,15 @@ export function Items() {
       const size = SIZE_SCALE[entry.size];
       let seat = seats.current.get(entry.id);
       if (!seat) {
-        seat = { x: spring(spot.x), scale: spring(opening ? size : 0), lean: spring(0), row: spot.row };
+        seat = { x: spring(spot.x), scale: spring(0), lean: spring(0), row: spot.row, look: "" };
         seats.current.set(entry.id, seat);
+      }
+      if (spot.row > top - AHEAD && spot.row < bottom + AHEAD) dress(mesh, seat, entry);
+      const { model } = bodyOf(entry);
+      if (press.id === entry.id) heroModel(model);
+      if (!seat.look) {
+        mesh.visible = false;
+        return;
       }
       if (seat.row !== spot.row) {
         // Sliding to another shelf would pass through the rack, so it reappears there
@@ -300,31 +350,49 @@ export function Items() {
       if (follow(seat.scale, size, 260, dt)) moving = true;
       if (follow(seat.lean, press.id === entry.id ? 1 : 0, 700, dt)) moving = true;
 
+      // Turned around the middle of the item, not of its body, so long lenses stay on the shelf
+      const yaw = shelfYaw(entry);
+      const scale = Math.max(0.0001, seat.scale.value) * unitOf(model);
+      const [x, , z] = middleOf(model);
       mesh.position.set(
-        seat.x.value,
+        seat.x.value - (Math.cos(yaw) * x + Math.sin(yaw) * z) * scale,
         shelfY(spot.row, view.head, m) + 0.002 + seat.lean.value * 0.03,
-        spot.z + seat.lean.value * 0.16,
+        spot.z + seat.lean.value * 0.16 - (Math.cos(yaw) * z - Math.sin(yaw) * x) * scale,
       );
-      mesh.scale.setScalar(Math.max(0.0001, seat.scale.value));
-      mesh.rotation.y = shelfYaw(entry);
+      mesh.scale.setScalar(scale);
+      mesh.rotation.y = yaw;
       mesh.visible = lift.id !== entry.id && landing !== entry.id;
+
+      const share = Math.min(1, seat.scale.value / size);
+      if (standing.share.get(entry.id) !== share) {
+        standing.share.set(entry.id, share);
+        standing.stamp++;
+      }
     });
 
     for (const id of seats.current.keys()) {
-      if (!entries.some((e) => e.id === id)) seats.current.delete(id);
+      if (entries.some((e) => e.id === id)) continue;
+      seats.current.delete(id);
+      standing.share.delete(id);
+      standing.stamp++;
+    }
+    const used = new Set([...seats.current.values()].map((seat) => seat.look));
+    for (const [look, material] of materials.current) {
+      if (used.has(look)) continue;
+      material.dispose();
+      materials.current.delete(look);
     }
     if (moving) invalidate();
-  }, ORDER.rack);
+  }, ORDER.items);
 
   return entries.map((entry: Entry) => (
     <mesh
       key={entry.id}
+      visible={false}
       ref={(mesh: Mesh | null) => {
         if (mesh) meshes.current.set(entry.id, mesh);
         else meshes.current.delete(entry.id);
       }}
-      geometry={modelGeometry(entry.template, "rack")}
-      material={materials[entry.finish]}
     />
   ));
 }

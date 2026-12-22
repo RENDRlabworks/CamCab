@@ -28,8 +28,8 @@ const EYE = 0.34;
 const NEAR = 1;
 const FAR = 60;
 
-/** Frame order: the eye, then the lifted item, then the rack that reacts to it. */
-export const ORDER = { view: -3, stage: -2, rack: -1 } as const;
+/** Frame order: the eye, the lifted item, the items left on the rack, then the rack under them. */
+export const ORDER = { view: -4, stage: -3, items: -2, rack: -1 } as const;
 
 export const SIZE_SCALE: Record<Size, number> = { small: 0.78, medium: 0.92, large: 1.06 };
 
