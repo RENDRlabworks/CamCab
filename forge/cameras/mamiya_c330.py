@@ -10,6 +10,7 @@ import kit
 from kit import *
 from kit import _divide, _soften
 from parts import *
+from build123d import Cylinder, Pos, Rot
 
 # Names of the maker and of the model live in zones of their own, so the app can hide them:
 # "inkmaker*" and "markmaker*" say who made it, "inkmodel*" and "markmodel*" which model it is.
@@ -17,8 +18,9 @@ ZONES = {
     "black": "satin-black#16161b",
     "gloss": "enamel-new#353838",
     "crinkle": "plastic*1.8~0.89#0d0b0b",
-    "skin": "pebbled@0.8*1.3#414140",
-    "panel": "pebbled@0.8*1.3#303134",
+    "skin": "leather@1.1*1.4#414140",
+    "panel": "pebbled@0.8*1.3~0.45#0c0b0d",
+    "disc": "pebbled@0.55*0.9#3c3c3e",
     "knob": "plastic-smooth~0.88#0f0b0c",
     "matte": "matte-black",
     "void": "void",
@@ -39,7 +41,6 @@ ZONES = {
     "barrel": "enamel-deep",
     "ring": "gloss-black~0.73#0b0d11",
     "lensink": "ink-white#e9e2cf",
-    "lensred": "ink-red",
     "red": "enamel-red",
     "pink": "ink-red#c8536a",
     "inkcyan": "ink-white#5cb6c8",
@@ -48,6 +49,8 @@ ZONES = {
     "plate": "chrome",
     "markmakerside": "chrome",
     "markmodelside": "chrome",
+    "markmakerbadge": "satin-black#0e0e10",
+    "inkmakerbadge": "ink-white",  # has no role, because the plate under it stays black in every finish
     "inkmakerlens": "ink-white#e9e2cf",
     "inkmodellens": "ink-white#e9e2cf",
 }
@@ -57,7 +60,7 @@ ROLES = {
     "metal": ["black", "gloss"],
     "base": ["crinkle"],
     "ink": ["ink", "inkmaker", "inkmodel", "markmaker", "markmodel"],
-    "skin": ["skin", "panel"],
+    "skin": ["skin", "panel", "disc"],
     "barrel": ["barrel", "ring"],
     "barrel-ink": ["lensink", "inkmakerlens", "inkmodellens"],
 }
@@ -68,6 +71,7 @@ RIM = 46.2  # paint around it
 
 
 def build(m):
+    m.turn = plain_corners(m.turn, m.hero)
     shell(m)
     door(m)
     hood(m)
@@ -75,6 +79,7 @@ def build(m):
     name_plate(m)
     front(m)
     base(m)
+    underside(m)
     lens_board(m)
     flash_socket(m)
     taking_lens(m)
@@ -95,8 +100,31 @@ def build(m):
 # -- Shapes ----------------------------------------------------------------
 
 
+def plain_corners(turn, hero):
+    """
+    Cuts the corners of turned parts once where the rounding is finer than an eighth of a millimetre.
+    That looks the same from any distance and takes a third of the triangles.
+    """
+
+    def one(profile, zone, *where, bevel=0.15, **options):
+        if hero and 0 < bevel <= 0.12 and "teeth" not in options:
+            p = [np.array(q[:2], float) for q in profile]
+            line = [p[0]]
+            for a, b, c in zip(p, p[1:], p[2:]):
+                u, v = b - a, c - b
+                long, next_ = np.linalg.norm(u), np.linalg.norm(v)
+                cut = min(0.6 * bevel, 0.4 * long, 0.4 * next_)
+                line += [b] if u @ v > 0.97 * long * next_ else [b - u / long * cut, b + v / next_ * cut]
+            profile, bevel = [tuple(q) for q in [*line, p[-1]]], 0
+        return turn(profile, zone, *where, bevel=bevel, **options)
+
+    return one
+
+
 def bead(z, r, steps=4):
-    """Layers for pressed() that round an edge with radius r and end at height z."""
+    """Layers for pressed() that round an edge with radius r and end at height z. Fine edges are sharp on the rack."""
+    if kit._shelf and r <= 0.3:
+        return [(z, 0.3 * r)]
     return [(z - r + r * math.sin(a), r * (1 - math.cos(a))) for a in np.linspace(0, math.pi / 2, (steps if not kit._shelf else 1) + 1)]
 
 
@@ -436,7 +464,7 @@ def shell(m):
     line, r, skin = q[:, :2], q[:, 2], q[:, 3]
     front = (q[:, 0] > 23) & (q[:, 1] > 14)  # here a lip stands around the leather
     back = np.where(front, 0.9, 0.0)
-    angles = np.linspace(0, math.pi / 2, 7 if m.hero else 3)
+    angles = np.linspace(0, math.pi / 2, 7 if m.hero else 2)
     inside = np.where(front, 40.0, 41.3)
     layers = [(inside, back + 4.0), (inside, back), (np.where(front, 45.3, RIM - r), back), (np.where(front, 45.4, RIM - r), 0.0 * back)]
     layers += [(RIM - r + r * math.sin(a), r * (1 - math.cos(a))) for a in angles]
@@ -464,7 +492,7 @@ DOOR = [(-47.0, 132.9), (-48.5, 132.75), (-49.55, 132.0), (-50.0, 130.6), (-50.1
 
 
 def door(m):
-    line, (low, high) = between(curve(DOOR, 4), 1, 108.0, 127.4)
+    line, (low, high) = between(curve(DOOR, 4 if m.hero else 2), 1, 108.0, 127.4)
     # The opening for the latch
     n = len(line) - 1
     m.mesh(strip(line[::-1], 38.6, 1.5, 6.0, hole=(-12.0, 11.0, n - low, n - high)), "black")
@@ -555,7 +583,7 @@ LID = [(19.5, 160.5), (19.5, 162.2), (19.1, 163.7), (18.0, 165.3), (16.2, 166.5)
 
 
 def lid(m):
-    line, (near, far) = between(curve(LID, 4), 0, 13.2, -40.5)
+    line, (near, far) = between(curve(LID, 4 if m.hero else 2), 0, 13.2, -40.5)
     z = np.array([q[0] for q in line])
     height = np.array([q[1] for q in line])
     low = (z < -40.6) & (height < 165)
@@ -594,10 +622,10 @@ def emblem(m):
     whole = bow.union(star)
     y = 168.86
     put = lambda mesh, zone, **o: upright(m, place(mesh, at=(0, 18.05, 0)), y, zone, shade="point", **o)
-    put(pressed(whole.buffer(0.1), [(-0.3, 0), (0.1, 0), (0.15, 0.05)]), "markmakerside", seen="hero")
+    put(pressed(whole.buffer(0.1), [(-0.3, 0), (0.1, 0), (0.15, 0.05)]), "markmakerbadge", seen="hero")
     lines = bow.difference(bow.buffer(-0.38, join_style=2)).union(star.difference(star.buffer(-0.38, join_style=2)).difference(bow))
     words = move(engraved("S", 2.5, 0.38), -6.2, 0.0).union(move(engraved("M", 2.5, 0.38, width=1.15), 6.0, 0.0))
-    put(place(even(lines.union(words).simplify(0.005)) if m.hero else flat(lines.simplify(0.09), print=False), at=(0, 0, 0.19)), "inkmaker")
+    put(place(even(lines.union(words).simplify(0.005)) if m.hero else flat(lines.simplify(0.09), print=False), at=(0, 0, 0.19)), "inkmakerbadge")
 
 
 # -- Front -----------------------------------------------------------------
@@ -714,7 +742,13 @@ def base(m):
     """The foot: a box with crinkle paint, wider at the top, with the maker's address on its leaning front."""
     low = hull([(x, y, z) for x, y, zz in ((33.8, 0, (-27, 38.35)), (38.6, 14.7, (-27, 44.4))) for x in (-x, x) for z in zz])
     high = hull([(x, y, z) for x, y, zz in ((38.55, 14.6, (20, 44.35)), (37.6, 22.4, (20, 47.55)), (37.6, 26.0, (20, 40.5))) for x in (-x, x) for z in zz])
-    m.add(soft(low, edges_at(low, 0), 0.9), "crinkle")
+    low = soft(low, edges_at(low, 0), 0.9)
+    if m.hero:
+        # Room for the thread, the two sockets beside it and the tab of the door
+        for x, radius, deep in ((0.0, 6.15, 9.0), (-25.1, 3.4, 5.6), (25.3, 3.4, 5.6)):
+            low -= Pos(x, deep / 2 - 1, 14.6) * Rot(90, 0, 0) * Cylinder(radius, deep + 2)
+        low -= block(-7.9, 8.4, -1, 4.6, -30, -20.9)
+    m.add(low, "crinkle")
     m.add(high, "crinkle")
     m.add(block(-32.4, 32.4, 20.6, 22.6, 38.0, 48.2), "crinkle")
     at = (0, 3.58, 39.83)
@@ -726,10 +760,42 @@ def base(m):
     words = fitted([("MAMIYA", -18.9, -8.4), ("CAMERA", -6.0, 5.0), ("CO.,", 7.3, 12.8), ("LTD.", 15.0, 20.6)], 1.85, "Archivo", wght=640, spacing=0.5)
     place_on(lift(move(words, 0, 5.9)), "inkmaker", seen="hero", shade="point")
     # Socket for a cable release
-    m.turn([(4.4, -1.0), (4.4, 0.25), (4.1, 0.5), (3.6, 0.5), (3.6, 0)], "crinkle", at=(-27.2, 8.3, 41.7), segments=40)
+    m.turn([(4.4, -1.0), (4.4, 0.25), (4.1, 0.5), (3.6, 0.5), (3.6, 0)], "crinkle", at=(-27.2, 8.3, 41.7), segments=32)
     m.turn([(3.3, 0), (3.3, 6.2)], "black", at=(-27.35, 8.1, 42.0), segments=40, bevel=0)
-    m.turn([(3.3, 5.6), (3.45, 5.9), (3.45, 7.3), (3.2, 7.6), (1.75, 7.6), (1.45, 7.3), (1.45, 4.0)], "bright", at=(-27.45, 8.05, 42.0), segments=44)
+    m.turn([(3.3, 5.6), (3.45, 5.9), (3.45, 7.3), (3.2, 7.6), (1.75, 7.6), (1.45, 7.3), (1.45, 4.0)], "bright", at=(-27.45, 8.05, 42.0), segments=32)
     m.turn([(1.44, 7.0), (1.3, 6.8), (1.44, 6.6), (1.3, 6.4), (1.44, 6.2), (1.3, 6.0), (1.44, 5.8), (1.3, 5.6), (1.4, 5.0), (0, 5.0)], "nickel", at=(-27.45, 8.05, 42.0), segments=24, bevel=0, seen="hero")
+
+
+def underside(m):
+    """What the foot shows from below: the thread for a tripod in a disc of leather, two sockets, screws, the hinge of the door."""
+    hinge = ((-38.4, -25.5), (-25.3, -8.8), (5.9, 21.1), (21.3, 38.5)) if m.hero else ((-38.4, 38.5),)
+    for x0, x1 in hinge:
+        m.turn([(0, 0), (2.4, 0), (2.4, x1 - x0), (0, x1 - x0)], "chrome", at=(x0, 2.9, -31.4), axis="x", bevel=0.1, segments=24 if m.hero else 8)
+    if not m.hero:
+        return
+    below = lambda shape, x, z, low, zone: m.mesh(place(even(shape), at=(x, -low, z), axis="-y"), zone, shade="point")
+    m.mesh(place(even(disc(1.7, segments=6)), at=(38.53, 2.9, -31.4), axis="x"), "void", shade="point")
+    for x0, x1 in ((24.0, 38.4), (-22.0, -8.9)):
+        m.add(block(x0, x1, 2.2, 2.7, -30.0, -26.8), "chrome")
+    # Tab that opens the door, and the bridge it hangs on
+    tab, bridge = block(-7.0, 7.5, 1.2, 5.0, -28.2, -21.5), block(-8.6, 5.7, 1.0, 5.0, -33.4, -28.0)
+    tab = soft(tab, [e for x in (-7.0, 7.5) for e in edges_in(tab, x=(x, x), z=(-21.5, None))], 1.1)
+    m.add(soft(tab, edges_at(tab, 1.2), 0.6), "chrome")
+    m.add(soft(bridge, edges_at(bridge, 1.0), 0.4), "chrome")
+    o = dict(at=(0, 0, 14.6), axis="-y", bevel=0)
+    m.turn([(12.4, -0.3), (12.4, 0.02), (12.35, 0.06), (11.6, 0.06), (11.55, 0.02), (11.55, -0.3)], "chrome", segments=80, **o)
+    below(disc(11.6, segments=20).difference(disc(6.2, segments=14)), 0, 14.6, 0.035, "skin")
+    m.turn([(6.25, -0.3), (6.25, 0.04), (6.2, 0.07), (4.7, 0.07), (4.55, -0.08), (3.5, -0.25), (3.2, -0.8)], "bright", segments=56, **o)
+    m.turn([*((3.2 - 0.42 * (i % 2), -0.8 - 0.64 * i) for i in range(12)), (2.7, -8.3), (0, -8.3)], "nickel", segments=28, **o)
+    for x in (-25.1, 25.3):
+        m.turn([(3.55, -0.3), (3.55, 0.05), (3.4, 0.18), (3.0, 0.18), (2.7, 0.0), (1.75, -1.7), (1.7, -4.4), (0, -4.4)], "gloss", segments=30, **{**o, "at": (x, 0, 14.6)})
+    m.turn([(2.6, 0), (2.1, 0.07), (1.2, 0.12), (0, 0.14)], "crinkle", segments=32, **{**o, "at": (-0.2, 0, -10.8)})
+    arm = sg.box(-0.95, -0.17, 0.95, 0.17)
+    cross = arm.union(shapely.affinity.rotate(arm, 90, origin=(0, 0)))
+    for i, (x, z) in enumerate(((25.5, 24.9), (-25.0, 24.7), (25.3, -10.5), (-25.1, -10.6), (29.7, -24.4), (-25.4, -25.0))):
+        below(disc(1.6, segments=7), x, z, 0.02, "void")
+        below(disc(1.45, segments=7), x, z, 0.04, "gloss")
+        below(shapely.affinity.rotate(cross, 10 + 23 * i, origin=(0, 0)), x, z, 0.06, "void")
 
 
 def corners(x0, y0, x1, y1, r, steps=4):
@@ -821,14 +887,15 @@ def barrel_front(m, at):
     m.turn([(24.0, 60.9), (24.0, 61.85), (23.85, 62.0), (23.2, 62.0), (23.05, 61.8)], "turned", bevel=0.03, marks=0.3, **opts)
     m.turn([(22.6, 54.2), (22.9, 56.4), (23.95, 57.1), (23.95, 60.9)], "barrel", bevel=0.12, **opts)
     thread = [(23.06, 61.8)] + [(23.05 - 0.13 * i - (0.16 if j else 0), 61.6 - 0.35 * i - (0.17 if j else 0)) for i in range(6) for j in (0, 1)] + [(22.15, 59.5), (22.0, 59.4)]
-    m.turn(thread if m.hero else [thread[0], thread[-1]], "barrel", bevel=0, marks=0, **opts)
+    inside = {**opts, "segments": 72 if m.hero else None}
+    m.turn(thread if m.hero else [thread[0], thread[-1]], "barrel", bevel=0, marks=0, **inside)
     m.turn([(22.02, 59.4), (17.25, 55.0)], "ring", bevel=0, marks=0, at=(*at, 0), segments=120 if m.hero else None)
     steps = [(17.25, 55.0), (17.0, 54.6)]
     for i in range(7):
         r, z = 16.9 - 0.34 * i, 54.4 - 0.36 * i
         steps += [(r, z), (r - 0.2, z), (r - 0.22, z - 0.26)]
     steps += [(14.6, 51.6), (14.2, 50.2), (13.45, 48.6), (13.35, 47.4)]
-    m.turn(steps if m.hero else [steps[0], (14.6, 51.6), (13.35, 47.4)], "barrel", bevel=0, marks=0.2, **opts)
+    m.turn(steps if m.hero else [steps[0], (14.6, 51.6), (13.35, 47.4)], "barrel", bevel=0, marks=0.2, **inside)
 
 
 def ring_letters(m, at, text, angles, zone):
@@ -876,7 +943,8 @@ def taking_lens(m):
     barrel_front(m, at)
     # The ring for the aperture, a thin ring with the index, the ring for the speeds with its teeth
     m.turn([(28.2, 36.0), (28.2, 41.4)], "barrel", bevel=0, **opts)
-    m.turn([(28.2, 47.5), (27.7, 47.55), (27.7, 47.9), (28.05, 47.95), (28.2, 48.1), (28.2, 49.0), (28.05, 49.15), (26.7, 49.2), (26.7, 49.4), (27.0, 49.45), (27.1, 49.6), (27.1, 53.6), (26.75, 53.95), (26.35, 53.95), (26.2, 53.5), (25.9, 53.3), (25.7, 53.55), (23.4, 53.9), (22.6, 54.5)], "barrel", bevel=0, marks=0.3, **{**opts, "segments": 80 if m.hero else None})
+    speeds = [(28.2, 47.5), (27.7, 47.55), (27.7, 47.9), (28.05, 47.95), (28.2, 48.1), (28.2, 49.0), (28.05, 49.15), (26.7, 49.2), (26.7, 49.4), (27.0, 49.45), (27.1, 49.6), (27.1, 53.6), (26.75, 53.95), (26.35, 53.95), (26.2, 53.5), (25.9, 53.3), (25.7, 53.55), (23.4, 53.9), (22.6, 54.5)]
+    m.turn(speeds if m.hero else [(28.2, 47.5), (28.2, 49.1), (26.7, 49.2), (27.1, 49.6), (27.1, 53.6), (26.3, 53.95), (25.7, 53.5), (22.6, 54.5)], "barrel", bevel=0, marks=0.3, **{**opts, "segments": 80 if m.hero else None})
     r, depth = 29.1, 0.55
     if m.hero:
         count, line = 175, []
@@ -886,7 +954,7 @@ def taking_lens(m):
                 line += [(r - depth * (1 - h), a + 360 * t / count) for t, h in ((-0.3, 1), (0.2, 1), (0.32, 0), (0.58, 0))]
             else:
                 line.append((r, a))
-        teeth = sg.Polygon([(q * math.cos(math.radians(a)), q * math.sin(math.radians(a))) for q, a in line]).difference(sg.Point(0, 0).buffer(27.6, 24))
+        teeth = sg.Polygon([(q * math.cos(math.radians(a)), q * math.sin(math.radians(a))) for q, a in line]).difference(sg.Point(0, 0).buffer(28.1, 24))
         m.mesh(place(pressed(teeth, [(41.3, 0), (47.3, 0), (47.5, 0.2)], smooth=30), at=(*at, 0)), "barrel")
     else:
         m.turn([(29.0, 41.3), (29.0, 47.5), (27.7, 47.5)], "barrel", **opts)
@@ -896,7 +964,7 @@ def taking_lens(m):
     scale(m, at, 27.1, 51.6, [(33.1 + 7.72 * i, t) for i, t in enumerate(stops)], 2.8, 1.35, "lensink", 0.32)
     for i in range(len(stops)):
         m.mesh(place(around(slot2d(0.6, 0.85, 0.28), 27.1, 49.95, at_angle=33.1 + 7.72 * i), at=(*at, 0)), "lensink", seen="hero", shade="point")
-    m.mesh(place(around(sg.box(-0.55, -0.5, 0.55, 0.5), 28.2, 48.58, at_angle=34.2), at=(*at, 0)), "lensred", seen="hero", shade="point")
+    m.mesh(place(around(sg.box(-0.55, -0.5, 0.55, 0.5), 28.2, 48.58, at_angle=34.2), at=(*at, 0)), "red", seen="hero", shade="point")
     m.mesh(place(around(fitted([("SEIKO", -4.35, 4.35)], 1.75, "Rokkitt", wght=480), 27.1, 50.45, at_angle=-68.6), at=(*at, 0)), "lensink", seen="hero", shade="point")
     ring_letters(m, at, "MAMIYA-SEKOR", (94.1, 85.5, 78.2, 71.3, 65.1, 59.2, 50.8, 43.3, 36.3, 29.0, 21.3, 13.9), "inkmakerlens")
     ring_letters(m, at, "1:2.8", (316.0, 309.3, 302.0, 296.7, 292.5), "inkmodellens")
@@ -984,15 +1052,15 @@ def focus_knobs(m):
         m.turn([(7.6, 2.25), (7.6, 3.3), (6.0, 3.3)], "black", bevel=0.1, **o)
         m.turn([(6.0, 3.3), (6.0, 5.3)], "bright", bevel=0, seen="hero", **o)
         if m.hero:
-            m.turn([(5.8, 5.2), (15.5, 5.2), (15.5, 14.05), (15.05, 14.55), (15.0, 14.4)], "knob", bevel=0.1, marks=0, segments=96, **o)
+            m.turn([(5.8, 5.2), (15.5, 5.2), (15.5, 14.05), (15.05, 14.55), (15.0, 14.4)], "knob", bevel=0.1, marks=0, segments=72, **o)
             rib = sg.box(-1.35, 5.2, 1.35, 12.85).union(sg.Point(0, 12.85).buffer(1.35, 5))
-            rib = pressed(rib, [(-0.05, 0), (0.5, 0.06), (0.78, 0.35), (0.9, 0.85)], smooth=60)
+            rib = pressed(rib, [(-0.05, 0), (0.58, 0.1), (0.9, 0.85)], smooth=60)
             ribs = [curl(rib, 15.5, 180 - a if s > 0 else a) for a in first + 15.0 * np.arange(24)]
             aside(m, merge(ribs), s, (SIDE, y, z), "knob", shade="point")
         else:
-            aside(m, pressed(cog(24, 16.3, 0.9, "flat"), [(5.2, 0), (14.0, 0), (14.4, 0.9)], smooth=30), s, (SIDE, y, z), "knob")
-        m.turn([(15.05, 14.35), (15.05, 14.6), (14.92, 14.7), (14.4, 14.7), (14.3, 14.6), (14.3, 14.2)], "silver", bevel=0.04, segments=96 if m.hero else 18, **o)
-        aside(m, pressed(disc(14.32), [(14.2, 0), (14.5, 0), (14.58, 0.1)]), s, (SIDE, y, z), "skin")
+            aside(m, pressed(cog(24, 16.3, 0.9, "flat"), [(5.2, 0), (14.4, 0)], smooth=30), s, (SIDE, y, z), "knob")
+        m.turn([(15.05, 14.35), (15.05, 14.6), (14.92, 14.7), (14.4, 14.7), (14.3, 14.6), (14.3, 14.2)], "white", bevel=0.04, segments=72 if m.hero else 18, **o)
+        aside(m, pressed(disc(14.32), [(14.2, 0), (14.5, 0), (14.58, 0.1)] if m.hero else [(14.2, 0), (14.58, 0)]), s, (SIDE, y, z), "disc")
 
 
 def spool_knobs(m):
@@ -1004,8 +1072,8 @@ def spool_knobs(m):
         m.turn([(8.3, 0), (8.3, h - 3.25), (8.6, h - 3.15), (8.6, h - 0.45), (8.4, h - 0.3)], "knob", bevel=0.05, segments=48 if m.hero else 14, **o)
         if m.hero:
             m.mesh(place(diamonds(8.95, h - 3.15, h - 0.45, 56, 0.35, rows=3), **o), "knob", shade="point")
-        m.turn([(8.7, h - 0.5), (8.7, h - 0.1), (8.55, h), (8.0, h), (7.9, h - 0.1), (7.9, h - 0.5)], "silver", bevel=0.04, segments=56 if m.hero else 14, **o)
-        aside(m, pressed(disc(7.92), [(h - 0.5, 0), (h - 0.15, 0), (h - 0.08, 0.08)]), 1, (SIDE, y, z), "skin")
+        m.turn([(8.7, h - 0.5), (8.7, h - 0.1), (8.55, h), (8.0, h), (7.9, h - 0.1), (7.9, h - 0.5)], "white", bevel=0.04, segments=56 if m.hero else 14, **o)
+        aside(m, pressed(disc(7.92), [(h - 0.5, 0), (h - 0.15, 0), (h - 0.08, 0.08)] if m.hero else [(h - 0.5, 0), (h - 0.08, 0)]), 1, (SIDE, y, z), "disc")
 
 
 def film_dial(m):

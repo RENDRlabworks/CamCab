@@ -12,14 +12,14 @@ from parts import *
 
 ZONES = {
     "chrome": "chrome#d9d9e1",
-    "base": "chrome-clean#f3f4f9",
+    "base": "chrome-clean#edeef4",
     "bright": "chrome-bright#dadbe1",
     "turned": "chrome-turned",
     "satin": "steel",
-    "skin": "leatherette@1.04*0.83#202025",
+    "skin": "leatherette@0.88*0.8#202025",
     "paint": "enamel-new",
     "seam": "matte-black",
-    "plastic": "plastic-smooth",
+    "plastic": "plastic-smooth~0.81#0d1113",
     "tip": "matte-black~0.83#0e1214",
     "dial": "matte-black#2c3536",
     "cream": "enamel-white#e6d3b0",

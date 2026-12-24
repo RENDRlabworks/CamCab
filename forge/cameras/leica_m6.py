@@ -11,21 +11,21 @@ from kit import _divide, _outward, _soften
 from parts import *
 
 ZONES = {
-    "plate": "black-chrome#464445",
+    "plate": "black-chrome#464446",
     "foot": "black-chrome#3d3b3d",
     "control": "black-chrome#414044",
     "tip": "plastic-smooth#2b2732",
-    "skin": "creased#1a1722",
+    "skin": "creased~0.98#0f0b12",
     # Smooth field in the covering that carries the country
     "field": "matte-black#141416",
-    "door": "satin-black",
-    "disc": "satin-black",
+    "door": "satin-black~0.76#0f0b11",
+    "disc": "satin-black~0.71#140c14",
     "eye": "window-frame#4b3e37",
     "insert": "plastic-grey#3a3a40",
     "black": "matte-black#211f25",
     "gloss": "gloss-black",
     "void": "void",
-    "lug": "chrome-clean#bcb9ba",
+    "lug": "chrome-clean#ada9aa",
     "nickel": "nickel#cac6c5",
     "button": "aluminium#e4e5e7",
     "reddot": "enamel-red",
@@ -38,7 +38,7 @@ ZONES = {
     "ribbed": "frosted-coarse#707078",
     "barrel": "matte-black#302e33",
     "inner": "lens-black#38373c",
-    "flange": "chrome-bright#bdbdbe",
+    "flange": "chrome-bright#a5a5a6",
     # The badge and the names, left out when the body stands in for another camera
     "markmaker": "enamel-red#b81526",
     "markmakerscript": "enamel-white",

@@ -15,14 +15,14 @@ ZONES = {
     "foot": "aluminium#eae8f2",
     "control": "aluminium#d3d3de",
     "steel": "chrome-clean#e1e1e8",
-    "skin": "leather@0.55*0.5#26262a",
+    "skin": "creased@0.7*0.95#26262a",
     # Smooth edge of the covering, and what lies behind it
     "trim": "satin-black#1b1b1e",
     "front": "satin-black#2e2e32",
     "door": "satin-black~0.92#0d0b11",
     "lever": "plastic-smooth#3d3a44",
     "rubber": "rubber#37353b",
-    "black": "matte-black#414045",
+    "black": "matte-black#424046",
     # The skirt of the dial: its silver collar throws light under it, so it must not darken the deck
     "markdial": "matte-black",
     "gloss": "gloss-black#413e46",

@@ -18,15 +18,15 @@ SKIN = ["front", "cover", "top", "door", "end", "panel", "hinge", "under"]
 ZONES = {
     "front": GLOSS_BLACK,
     "cover": GLOSS_BLACK,
-    "top": SHELL,
-    "door": SHELL,
-    "end": SHELL,
+    "top": "plastic-smooth~0.46#0c0f14",
+    "door": "plastic-smooth~0.45#0c1011",
+    "end": "plastic-smooth~0.55#202125",
     "panel": GLOSS_BLACK,
     "hinge": SHELL,
-    "under": "plastic-smooth~0.6#0a0a0c",
+    "under": "plastic-smooth~0.60#2e3031",
     "gloss": "gloss-black~0.6",
     "seam": "void",
-    "dark": "matte-black",
+    "dark": "matte-black~0.75#0b0c10",
     "hollow": "void",
     "button": "chrome-bright",
     "clear": "plastic-grey#d2d4d8",
@@ -640,7 +640,8 @@ LAMP, BEAD = (-15.45, 48.6), (1.05, 41.95)
 
 def windows(m):
     level = lambda x, y: GLOSS(x, y) + 0.12
-    m.mesh(drape(PANE.buffer(0.32).difference(PANE.buffer(-0.3)), GLOSS, 0.03, print=False), "seam", shade="point")
+    fine = 1.5 if m.hero else 6.0
+    m.mesh(drape(PANE.buffer(0.32).difference(PANE.buffer(-0.3)), GLOSS, 0.03, fine, print=False), "seam", shade="point")
 
     def rows(x):
         bend = float(PANEL.upper(x)[0])
@@ -654,7 +655,7 @@ def windows(m):
         m.mesh(drape(PANE.difference(PANE.buffer(-0.13)), level, 0.02, print=False), "grey", shade="point", seen="hero")
 
     # Flash: a clear cover with fine ribs over a bright trough
-    lay = lambda shape, lift, zone, **o: m.mesh(drape(shape, level, lift, print=False), zone, shade="point", **o)
+    lay = lambda shape, lift, zone, **o: m.mesh(drape(shape, level, lift, fine, print=False), zone, shade="point", **o)
     lay(FLASH, 0.0, "dark")
     lay(FLASH.difference(FLASH.buffer(-0.2)), 0.05, "clear")
     bright = FLASH.buffer(-0.26, 6)
@@ -672,8 +673,8 @@ def windows(m):
         lay(sg.Polygon([(-16.1, 55.5), (-15.2, 55.5), (-15.7, 51.4), (-16.8, 51.4)]).intersection(bright), 0.045, "rib", seen="hero")
         lay(sg.Polygon([(-0.55, 55.4), (-0.2, 55.4), (0.75, 51.4), (0.35, 51.4)]).intersection(bright), 0.05, "shade", seen="hero")
         # The ribs of the cover
-        fine = [sg.box(x - 0.022, 51.3, x + 0.022, 55.42) for x in np.arange(-16.0, 0.3, 0.5)]
-        lay(shapely.unary_union(fine).intersection(bright), 0.07, "rib", seen="hero")
+        thin = [sg.box(x - 0.022, 51.3, x + 0.022, 55.42) for x in np.arange(-16.0, 0.3, 0.5)]
+        lay(shapely.unary_union(thin).intersection(bright), 0.07, "rib", seen="hero")
 
     # The lamp against red eyes, and the two eyes of the autofocus
     lay(disc2d(1.05, LAMP, segments=40 if m.hero else 16), 0.04, "red")
@@ -908,7 +909,7 @@ def door(m):
 
     def on_flank(shape, lift, zone, **o):
         v, _, f = flat(shape, print=False)
-        v, f = _divide(v, f, 1.0)
+        v, f = _divide(v, f, 1.0 if m.hero else 4.0)
         at, n = flank(v[:, 1], v[:, 0])
         m.mesh(_outward(at + n * lift, n, f), zone, shade="point", **o)
 

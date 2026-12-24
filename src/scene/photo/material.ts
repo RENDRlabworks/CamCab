@@ -172,6 +172,7 @@ vec4 pattern(int face, out vec3 slope) {
 #define USED ${GRAINS.indexOf("used")}.0
 
 #ifdef HERO
+#define KEY 1.2
 #define HAIR_PAINT 0.13
 #define HAIR_METAL 0.14
 #define TARNISH 0.015
@@ -360,6 +361,10 @@ void main() {
     }
 #endif
     vec3 mirror = image * spec * shut;
+#ifdef HERO
+    // The main light hangs above, so the upper side of every pad is brighter than the lower one
+    if (fC.x > -0.5 && metal < 0.5) mirror *= clamp(1.0 + KEY * dot(n - flatN, vec3(-0.33, 0.94, 0.0)), 0.3, 2.5);
+#endif
     vec3 body = (irradiance(normalize(mix(n, bent, 0.6))) * open + near * (1.0 - open)) * colour * (1.0 - metal) * shut;
 #ifdef HERO
     if (uGlow > 0.001) {

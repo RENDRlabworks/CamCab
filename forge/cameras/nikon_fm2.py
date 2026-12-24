@@ -18,7 +18,7 @@ ZONES = {
     "dial": "matte-black",
     "skin": "leatherette#182020",
     "bright": "chrome-bright#c3c5c8",
-    "turned": "chrome-turned#c5c9cb",
+    "turned": "chrome-turned#c8cdcf",
     "steel": "steel#d3d4d3",
     "gold": "brass",
     "cream": "enamel-white#efe6d2",
@@ -112,6 +112,10 @@ def closed(shape, thick, **options):
 
 # -- Body ------------------------------------------------------------------
 
+BEND = 10.5  # how round the body goes from the front to its ends
+END = 71.0  # where the covering of the door stops, short of the lock
+SEAM = 0.0  # the door meets the body here
+
 
 def octagon(grow, y0, y1, *, radius=6.0, front=9.1, rear=8.4):
     """The body from above: a long box with its four corners cut off. grow makes it larger all round."""
@@ -124,10 +128,10 @@ def octagon(grow, y0, y1, *, radius=6.0, front=9.1, rear=8.4):
 
 def shell(m):
     base_plate(m)
-    m.add(octagon(-0.25, 4.7, 7.7), "door")
-    m.add(octagon(-0.35, 7.6, 53.3) - block(-90, 90, 0, 60, -40, -4.4), "skin")
-    m.add(octagon(-0.15, 53.2, 55.7), "door")
-    top = octagon(0, 55.55, DECK)
+    m.add(octagon(-0.1, 4.7, 7.7, radius=BEND), "door")
+    m.add(octagon(0, 7.6, 53.3, radius=BEND) - block(-90, 90, 0, 60, -40, SEAM - 0.3), "skin")
+    m.add(octagon(-0.1, 53.2, 55.7, radius=BEND), "door")
+    top = octagon(0, 55.55, DECK, radius=7.0)
     top = soft(top, edges_at(top, DECK), 0.8)
     m.add(fine(m, top, edges_at(top, 55.55), 0.15), "chrome")
     # The top plate runs up into the prism at the back without a seam
@@ -141,16 +145,17 @@ def shell(m):
 
 
 def strap_eye(m, side):
-    """A thick eye standing on the slanted corner. Its hole runs along the corner."""
+    """A polished knob on the slanted corner. The hole for the ring runs along the corner."""
     out = np.array([side * 0.62, 0, 0.785])
     along = np.array([side * -0.785, 0, 0.62])
-    at = np.array([side * 66.9, 56.0, 12.7]) + out * 1.35
-    t = 1.7
-    ring = [(1.62, -t * 0.7), (2.15, -t), (2.75, -t), (3.35, -t * 0.55), (3.35, t * 0.55), (2.75, t), (2.15, t), (1.62, t * 0.7), (1.62, -t * 0.7)]
+    at = np.array([side * 66.9, 55.6, 12.7]) + out * 1.5
+    r = 3.7
+    arc = [(r * math.sin(a), -r * math.cos(a)) for a in np.linspace(math.asin(1.55 / r), math.pi - math.asin(1.55 / r), 15 if m.hero else 6)]
+    deep = arc[-1][1] - 0.35
     turn = np.column_stack([out, np.cross(along, out), along])
-    m.mesh(place(lathe(ring, segments=44 if m.hero else 12, bevel=0.35), at=at, matrix=turn), "bright", shade="point")
+    m.mesh(place(lathe([(1.25, -deep), *arc, (1.25, deep), (1.25, -deep)], segments=44 if m.hero else 12, bevel=0.2), at=at, matrix=turn), "bright", shade="point")
     foot = np.column_stack([along, np.cross(out, along), out])
-    m.mesh(place(lathe([(2.3, 0), (2.3, 1.1), (1.9, 1.3)], segments=32, bevel=0.1), at=at - out * 2.6, matrix=foot), "bright", shade="point")
+    m.mesh(place(lathe([(4.3, 0), (4.3, 1.0), (3.95, 1.35), (3.0, 1.45)], segments=36 if m.hero else 14, bevel=0.1), at=at - out * 3.0, matrix=foot), "bright", shade="point")
 
 
 # -- Lens housing and mount --------------------------------------------------
@@ -590,7 +595,7 @@ def lettering_on_body(m):
 
 def roll(y0, y1, low, high, step=None, rows=9, bends=9):
     """A rounded rail around the back of the door, from one end to the other. It stands out between low and high."""
-    corner, path = 6.0, []
+    corner, path = BEND, []
 
     def bend(p, a, b):
         """The rounded corner at p between the directions to a and b."""
@@ -602,7 +607,7 @@ def roll(y0, y1, low, high, step=None, rows=9, bends=9):
         turn = math.pi - 2 * half
         return [(mid + (first * math.sin(turn * (1 - t)) + last * math.sin(turn * t)) / math.sin(turn), (first * math.sin(turn * (1 - t)) + last * math.sin(turn * t)) / math.sin(turn) / corner) for t in np.linspace(0, 1, bends)]
 
-    marks = [np.array(q, float) for q in ((W, -4.1), (W, -8.4), (61.0, -D), (-61.0, -D), (-W, -8.4), (-W, -4.1))]
+    marks = [np.array(q, float) for q in ((W, SEAM - 0.9), (W, -8.4), (61.0, -D), (-61.0, -D), (-W, -8.4), (-W, SEAM - 0.9))]
     path.append((marks[0], np.array([1.0, 0])))
     for i in range(1, 5):
         path += bend(marks[i], marks[i - 1], marks[i + 1])
@@ -633,21 +638,26 @@ def roll(y0, y1, low, high, step=None, rows=9, bends=9):
 
 def back(m):
     """The door with its covering, the holder for the end of the film box, the eyepiece and the serial number."""
-    behind = block(-90, 90, -1, 60, -60, -4.2)
-    door = (octagon(0.95, 4.95, 52.0) & behind)
+    behind = block(-90, 90, -1, 60, -60, SEAM - 0.4)
+    door = (octagon(0.95, 4.95, 52.0, radius=BEND) & behind)
     m.add(door, "door")
     # Its top and bottom edges are rolled outward. The upper one steps down below the eyepiece
     detail = dict(rows=9, bends=9) if m.hero else dict(rows=5, bends=3)
     m.mesh(roll(50.35, 54.75, 0.75, 1.85, step=(-9.6, 32.8, 1.0), **detail), "door")
     m.mesh(roll(4.95, 7.75, 0.7, 1.55, **detail), "door")
     m.add(block(-9.2, 32.4, 53.0, 55.4, -D - 0.7, -10), "door")
-    m.add(octagon(1.15, 7.4, 50.8) & (block(-90, 0, 0, 60, -60, -4.6) + block(0, 90, 0, 60, -60, -6.6)), "skin")
-    # Frame down the end with the lock, and the hinge at the other end
-    edge = block(W - 1.0, W + 1.55, 6.0, 53.4, -6.9, -4.0)
-    m.add(fine(m, edge, [e for e in edge.edges() if e.length > 20 and e.bounding_box().min.X > W + 1], 0.6), "door")
-    m.turn([(1.7, 0), (1.7, 50.6)], "door", at=(-W - 0.7, 3.6, -3.6), axis="y", bevel=0.3)
-    for y in (12.2, 43.0):
-        m.turn([(1.75, 0), (1.75, 0.35)], "void", at=(-W - 0.7, y, -3.6), axis="y", bevel=0)
+    # The covering ends short of the lock, with round corners. Beyond it the door is bare and folds out into a thin lip
+    field = extrude(Plane.XY.offset(-60) * Pos((END - 90) / 2, 29.1) * RectangleRounded(END + 90, 43.4, 2.2), amount=60 + SEAM - 5.2)
+    m.add(octagon(1.15, 7.4, 50.8, radius=BEND) & (block(-90, 0, 0, 60, -60, SEAM - 2.6) + (field & block(-1, 90, 0, 60, -60, 0))), "skin")
+    bare = (octagon(1.45, 6.2, 52.6, radius=BEND) - octagon(0.2, 6.0, 53.0, radius=BEND)) & block(END - 0.1, 90, 0, 60, -60, SEAM - 0.3)
+    bare -= field
+    m.add(fine(m, bare, [e for e in bare.edges() if e.length > 30 and e.bounding_box().max.X < W + 1], 0.3), "door")
+    lip = block(W - 1.0, W + 1.8, 5.2, 55.0, SEAM - 1.2, SEAM - 0.2)
+    lip = fine(m, lip, [e for e in lip.edges() if e.length < 1.2 and e.bounding_box().min.X > W + 1], 1.9)
+    m.add(fine(m, lip, [e for e in lip.edges() if e.bounding_box().max.X > W + 0.5 and e.bounding_box().max.Z - e.bounding_box().min.Z < 0.01], 0.25), "door")
+    # The hinge at the other end: a long middle part between two short ones
+    for y0, y1 in ((3.6, 11.9), (12.25, 42.9), (43.25, 54.2)):
+        m.turn([(0, y0), (1.55, y0), (1.75, y0 + 0.2), (1.75, y1 - 0.2), (1.55, y1), (0, y1)], "door", at=(-W - 0.75, 0, SEAM - 1.0), axis="y", bevel=0.12)
 
     # Holder for the end of the film box
     z = -(D + 1.35)
@@ -671,7 +681,7 @@ def back(m):
 
 
 def base_plate(m):
-    base = octagon(0.2, 0, 4.85)
+    base = octagon(0.2, 0, 4.85, radius=9.0)
     base = soft(base, edges_at(base, 0), 0.9)
     if not m.hero:
         return m.add(base, "bottom")

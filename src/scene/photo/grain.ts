@@ -81,24 +81,26 @@ interface Recipe {
 }
 
 const RECIPES: Record<Grain, Recipe> = {
-  // Leitz vulcanite: flat, irregular pads with narrow folds that catch the light on one side
-  shark: { cells: [17, 19], jitter: 0.95, warp: 0.25, sharp: 7.5, fold: 0.76, swell: 0.28, merge: 0.35, lying: 0, broken: 0.35, wrinkle: 0.08, relief: 0.23, soft: 1.2, holes: 0.15, line: 0.24, dark: 1.4 },
+  // Leitz vulcanite: a net of thin raised lines with shallow hollows between them
+  shark: { cells: [22, 19], jitter: 0.8, warp: 0.35, sharp: 6.5, fold: -0.65, swell: -0.4, level: 0.02, merge: 0.35, lying: 0.1, lean: 60, stretch: 1.15, broken: 0.3, wrinkle: 0.22, relief: 0.17, soft: 1.3, dark: 1.4 },
   // Swollen upright pebbles, as on the twin lens reflexes
   pebble: { cells: [36, 26], jitter: 0.85, warp: 0.82, sharp: 3.8, fold: 0.27, swell: 0.7, merge: 0.31, lying: 0, broken: 0.15, wrinkle: 0.07, relief: 0.28, soft: 1.5, holes: 0.6, line: 0.07, pores: 0.2, dark: 1.7 },
-  // Real leather: flat, irregular islands in a net of thin dark creases
-  hide: { cells: [22, 26], jitter: 0.95, warp: 0.95, sharp: 5.5, fold: 0.95, swell: 0.12, merge: 0.55, lying: 0.15, broken: 0.35, wrinkle: 0.05, relief: 0.2, soft: 1.8, holes: 0.5, dark: 1.3 },
-  // Moulded leatherette of Japanese SLRs: small pads close together
-  fine: { cells: [24, 28], jitter: 0.8, warp: 0.45, sharp: 2.5, fold: 0.6, swell: 0.46, merge: 0.5, lying: 0.2, broken: 0.32, wrinkle: 0.06, relief: 0.22, soft: 2, holes: 0.18, line: 0.07, pores: 0.17, dark: 1.4 },
+  // Coarse hide: domed lumps with deep, short folds that lean
+  hide: { cells: [11, 17], jitter: 0.95, warp: 0.95, sharp: 3, fold: 1, swell: 0.3, level: 0.85, merge: 0.4, lying: 0.35, lean: 18, stretch: 1.35, broken: 0.22, wrinkle: 0.32, relief: 0.36, soft: 1.8, holes: 0.1, line: 0.1, dark: 1.1 },
+  // Moulded leatherette of Japanese SLRs: small pads close together, all stretched the same way
+  fine: { cells: [21, 23], jitter: 0.72, warp: 0.57, sharp: 4.1, fold: 1.05, swell: 0.2, level: 0.81, merge: 0.42, lying: 0.35, lean: 54, stretch: 1.6, broken: 0.18, wrinkle: 0.06, relief: 0.22, soft: 1.45, holes: 0.03, line: 0.14, dark: 1.2 },
   // Smooth leatherette with small dark dents in staggered rows
   dimple: { cells: [26, 26], jitter: 0.5, warp: 0.4, sharp: 3, fold: 0, swell: 0, merge: 0, lying: 0, broken: 0, wrinkle: 0.06, relief: 0.2, soft: 1.8, dents: 0.55, deep: 0.55, bricks: true, dark: 0.4 },
-  // Rough leatherette: a loose grid of lumps between upright furrows
-  bark: { cells: [24, 31], jitter: 0.48, warp: 0.77, sharp: 2.7, fold: 0.73, swell: 0.58, merge: 0.59, lying: -0.23, broken: 0.32, wrinkle: 0.07, relief: 0.15, soft: 1.85, holes: 0.16, line: 0.04, pores: 0.11, dark: 1.25 },
+  // Leatherette of the Canonet: level rows of small upright pads
+  bark: { cells: [32, 21], jitter: 0.75, warp: 0.55, sharp: 2.8, fold: 0.9, swell: 0.2, merge: 0.3, lying: 0.35, lean: 0, broken: 0.2, wrinkle: 0.12, relief: 0.24, soft: 2.2, holes: 0.05, line: 0.12, dark: 1.3 },
   // Thin upright cords, crackled and speckled
   cord: { cells: [18, 13], jitter: 0.3, warp: 0.65, sharp: 2.8, fold: 0.12, swell: 0.2, merge: 0.3, lying: -2.2, broken: 0.35, wrinkle: 1, relief: 0.17, soft: 1.3, line: 0.24, dark: 0.5, speck: 0.25 },
-  // Soft leather of later cameras: low, stretched islands in a net of thin creases
-  crease: { cells: [11, 26], jitter: 0.95, warp: 1, sharp: 6, fold: 0.95, swell: 0.14, merge: 0.5, lying: 0.1, broken: 0.3, wrinkle: 0.25, relief: 0.14, soft: 1.8, holes: 0.2, line: 0.3, dark: 1 },
-  // Small upright pads side by side
-  stroke: { cells: [50, 26], jitter: 0.85, warp: 0.6, sharp: 3.4, fold: 0.45, swell: 0.36, merge: 0.45, lying: -0.3, broken: 0.4, wrinkle: 0.07, relief: 0.36, soft: 1.8, holes: 0.3 },
+  // Soft leather of later cameras: smooth, with a stretched net of thin raised veins
+  crease: { cells: [17, 26], jitter: 0.88, warp: 0.9, sharp: 5, fold: -0.7, swell: -0.05, level: 0.2, merge: 0.5, lying: 0.5, lean: 30, stretch: 1.3, broken: 0.33, wrinkle: 0.28, relief: 0.16, soft: 1.4, dark: 0.8 },
+  // Coarse leatherette of the Autocord: upright lumps that lean, with long folds between them
+  lump: { cells: [16, 11], jitter: 0.9, warp: 0.9, sharp: 3, fold: 1, swell: 0.35, level: 0.84, merge: 0.35, lying: 0.35, lean: 104, stretch: 1.4, broken: 0.15, wrinkle: 0.3, relief: 0.32, soft: 2, holes: 0.05, line: 0.12, dark: 1.3 },
+  // Rough covering of the SR-T: small beads in loose, level rows
+  bead: { cells: [36, 34], jitter: 0.8, warp: 0.7, sharp: 2.6, fold: 0.8, swell: 0.7, merge: 0.35, lying: 0.45, lean: 0, stretch: 1.5, broken: 0.2, wrinkle: 0.1, relief: 0.6, soft: 1.2, holes: 0.1, line: 0.1, dark: 1 },
   weave: { cells: [12, 11], jitter: 0, warp: 0, sharp: 1, fold: 0, swell: 0, merge: 0, lying: 0, broken: 0, wrinkle: 0, relief: 0.5, soft: 1.5, cloth: true },
   // Texture of a moulded plastic shell
   cast: { cells: [84, 84], jitter: 1, warp: 0.5, sharp: 3, fold: 0, swell: 0.7, merge: 0.2, lying: 0, broken: 0, wrinkle: 0.3, relief: 0.2, soft: 1 },

@@ -18,7 +18,7 @@ ZONES = {
     "gloss": "enamel-new",
     "case": "matte-black~0.52#0b0b0f",
     "crinkle": "plastic*1.8~0.54#0d0b10",
-    "hide": "pebbled@0.75*1.4#423f44",
+    "hide": "pebbled@0.75*1.1#423f44",
     "skin": "pebbled#363338",
     "barrel": "satin-black#16161b",
     "knob": "plastic-smooth~0.45#0d0b10",

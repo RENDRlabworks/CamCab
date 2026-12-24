@@ -26,12 +26,31 @@ A camera file also holds four tables:
 
 | Table | What it says |
 | --- | --- |
-| `ZONES` | Which material each part has, from `src/scene/photo/surfaces.ts`. `"plastic#2b2b2d"` is a material in another colour. At most 40 |
+| `ZONES` | Which material each part has, from `src/scene/photo/surfaces.ts`. At most 40, counting one for each front glass |
 | `FACTORY` | The finish the real camera has: black, chrome or two-tone |
 | `ROLES` | Which parts change with the finish presets: metal, base, ink, skin, barrel, barrel ink |
 | `BLACK`, `SILVER` | What the metal turns into. Optional |
 
+A material can be varied right in its name, always in this order:
+
+| Written as | Means |
+| --- | --- |
+| `leatherette@0.7` | A smaller pattern |
+| `leatherette*0.8` | A flatter one |
+| `satin-black~0.85` | Less shine |
+| `plastic#2b2b2d` | Another colour |
+
+The greys and tints in the finished files are matched to photos part by part, so change them with care.
+
 Zones named `inkmaker...` and `inkmodel...` carry the maker's and the model's name. The app hides them when a model stands in for a camera it does not know.
+
+## Coverings
+
+Leather is a flat surface with a drawn pattern. `unroll.py` lays every covering out like the sheet it was cut from, so the pattern runs round the ends of a body without a seam. The patterns themselves are recipes in `src/scene/photo/grain.ts`, drawn on the phone's graphics chip when the app starts. Changing a recipe needs no new build. Giving a part a covering it did not have before needs `--paint`.
+
+## Worn edges
+
+`enamel`, `enamel-worn` and `anodised` lose their coat along the edges hands touch. The baker marks the crest of every rounded edge for them, so round those edges by 0.15 to 0.3 mm. A sharp edge shows no wear.
 
 ## Space
 
@@ -44,6 +63,7 @@ The camera faces +Z, up is +Y, and +X is on the right when you look at its front
 | `kit.py` | Solids, turned and knurled parts, lettering, lenses |
 | `parts.py` | Parts many cameras share: flash shoes, cranks, lugs, finder windows |
 | `strokes.py` | Single line lettering as an engraver cuts it |
+| `unroll.py` | Lays coverings out flat |
 | `bake.py` | Leaves out what nobody can see, then works out how light reaches every point and where edges wear. Writes the `.cam` file |
 | `fonts/` | Fonts for printed names, each with its licence |
 

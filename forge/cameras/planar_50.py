@@ -6,54 +6,58 @@ with the radius and height of every ring, the scale comes from the largest diame
 The lettering was traced from the barrel and the name ring laid out flat. The serial number is
 made up. 1 m, 3 ft and 0.8 m lie outside the photos and follow from the law of the scale.
 
-Heights are counted from the table: the lens stands on the tube around its rear glass. Angles
-are counted from the index, in degrees, and grow to the right for someone who looks at the
-scales the right way up.
+Heights are counted from the end of the tube around the rear glass. Angles are counted from the
+index, in degrees, and grow to the right for someone who looks at the scales the right way up.
 """
 
 import functools
 
+import kit
 from kit import *
 from kit import _soften
 from parts import *
 
 ZONES = {
-    "rim": "anodised#15151a",
-    "thread": "black-chrome#34343c",
-    "nameplate": "anodised#1b1c24",
+    "rim": "satin-black~0.67#13131b",
+    "thread": "black-chrome#24232d",
+    "nameplate": "anodised#1f2130",
     "steps": "lens-black~0.7#0e0e10",
-    "dark": "void~0.2#020203",
-    "scale": "anodised#101013",
-    "depth": "anodised#101013",
-    "stops": "anodised#101013",
-    "grip": "rubber#131315",
-    "mount": "anodised#201f27",
-    "tube": "lens-black#1b1b1e",
-    "screw": "anodised#201f27",
-    "lever": "gunmetal#4a4b48",
-    "inkrearwall": "void#171d28",
-    "inkrearcone": "void#37333e",
-    "inkreardisc": "void#a197ae",
+    "dark": "void~0.45#151417",
+    "scale": "satin-black~0.6#0f0f13",
+    "depth": "satin-black~0.50#100b11",
+    "stops": "satin-black~0.6#0f0f13",
+    "grip": "satin-black~0.55#0d0d10",
+    "mount": "anodised#36343f",
+    "tube": "lens-black#424045",
+    "guard": "lens-black~0.80#272527",
+    "screw": "anodised#2d2931",
+    "lever": "gunmetal#1f201e",
+    "inkrearwall": "void~0.2#2a2e3b",
+    "inkrearcone": "void~0.2#56505f",
+    "inkreardisc": "void~0.2#e4d5f3",
     "inkscale": "ink-white#dfe0e4",
+    "inkindex": "ink-white#ccd3e2",
     "inkstops": "ink-white#dfe0e4",
     "inkfeet": "ink-orange#d8935c",
     "inkred": "ink-red#a8505a",
     "inkmakerlens": "ink-white#dcdde2",
-    "inkmakerstar": "ink-red#e0423c",
+    "inkmakerstar": "ink-red#ea3d36",
+    "inkmakerplanar": "ink-white#c9cad2",  # as thin as the figures after it, so in their tone
     "inkmodellens": "ink-white#c9cad2",
 }
 
 FACTORY = "black"
-BLACK = "satin-black"
+# In chrome the rim and the ring for the stops are plated. The scales keep their colours on black
 ROLES = {
     "metal": ["rim", "stops"],
-    "base": ["scale", "depth"],
     "ink": ["inkstops"],
-    "barrel-ink": ["inkmakerlens", "inkmodellens"],
+    "barrel-ink": ["inkmakerlens", "inkmakerplanar", "inkmodellens"],
 }
 
 UPRIGHT = np.array([[-1.0, 0, 0], [0, 0, 1], [0, 1, 0]])
 """Stands what is drawn around +Z on the table, with its top toward the viewer."""
+STAND = (0, 2.12, 0)
+"""The lens rests on the lever of its aperture, which is longer than the tube."""
 
 
 def build(m):
@@ -68,12 +72,12 @@ def build(m):
 
 
 def on(m, mesh, zone, shade="point", seen="both"):
-    m.mesh(place(mesh, matrix=UPRIGHT), zone, shade=shade, seen=seen)
+    m.mesh(place(mesh, at=STAND, matrix=UPRIGHT), zone, shade=shade, seen=seen)
 
 
 def ring(m, profile, zone, **options):
     """A turned part, as (radius, height) from the lower outer edge up and over the top."""
-    m.turn(profile, zone, axis="y", **{"bevel": 0, **options})
+    m.turn(profile, zone, at=STAND, axis="y", **{"bevel": 0, **options})
 
 
 def at(angle, radius, height):
@@ -119,15 +123,17 @@ def waffle(floor, top, z0, z1, count, rows, start):
         h, q = half, middle
         return [(u, v, rise) for u, v in ((-h, -h), (0, -q), (h, -h), (q, 0), (h, h), (0, q), (-h, h), (-q, 0))]
 
-    cell = []
-    low, mid = level(foot, foot, 0.0), level(shoulder, waist, 0.34)
-    for i in range(8):
-        k = (i + 1) % 8
-        cell.append([low[i], low[k], mid[k], mid[i]])
-        cell.append([mid[i], mid[k], (0, 0, 1.0), (0, 0, 1.0)])
-    # The floor of the grooves on all four sides, with the same points as the foot
-    edge = level(0.5, 0.5, 0.0)
-    cell += [[edge[i], edge[(i + 1) % 8], low[(i + 1) % 8], low[i]] for i in range(8)]
+    peak = (0, 0, 1.0)
+    if kit._shelf:
+        corner = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
+        cell = [[corner[i], corner[(i + 1) % 4], peak, peak] for i in range(4)]
+    else:
+        # The floor of the grooves, the steep foot and the sides above it
+        edge, low, mid = level(0.5, 0.5, 0.0), level(foot, foot, 0.0), level(shoulder, waist, 0.34)
+        cell = []
+        for i in range(8):
+            k = (i + 1) % 8
+            cell += [[edge[i], edge[k], low[k], low[i]], [low[i], low[k], mid[k], mid[i]], [mid[i], mid[k], peak, peak]]
     cell = np.array(cell, float)
     first, quads = math.radians(90 + start) + wide / 2, []
     for j in range(rows):
@@ -138,7 +144,11 @@ def waffle(floor, top, z0, z1, count, rows, start):
     quads = np.concatenate(quads)
     # Every pyramid is cut by itself, so the edges between its sides stay sharp
     normal = np.cross(quads[:, 1] - quads[:, 0], quads[:, 2] - quads[:, 0])
-    return _soften(quads, normal / np.linalg.norm(normal, axis=1, keepdims=True), 20)
+    v, n, f = _soften(quads, normal / np.linalg.norm(normal, axis=1, keepdims=True), 20)
+    # The sides end in a point, which leaves every second of their triangles empty
+    full = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1) > 1e-7
+    used, f = np.unique(f[full], return_inverse=True)
+    return v[used], n[used], f.reshape(-1, 3)
 
 
 # -- Lettering ------------------------------------------------------------------
@@ -237,7 +247,7 @@ def print_row(m, letters, radius, foot, tall, stroke, zone):
 NAMES = [
     # Where the word begins, then each letter with its edges in mm along the circle through the middle of the letters
     ("inkmakerlens", 194.6, 0.36, [("C", 0.91, 3.09), ("a", 3.84, 5.77), ("r", 6.61, 7.61), ("l", 8.43, 8.97), ("Z", 11.39, 13.57), ("e", 14.21, 16.16), ("i", 16.93, 17.29), ("s", 17.97, 19.92), ("s", 20.31, 22.27)]),
-    ("inkmodellens", 76.6, 0.31, [("P", 1.33, 3.49), ("l", 4.28, 4.76), ("a", 5.48, 7.47), ("n", 8.21, 10.1), ("a", 10.96, 12.88), ("r", 13.73, 14.67)]),
+    ("inkmakerplanar", 76.6, 0.31, [("P", 1.33, 3.49), ("l", 4.28, 4.76), ("a", 5.48, 7.47), ("n", 8.21, 10.1), ("a", 10.96, 12.88), ("r", 13.73, 14.67)]),
     ("inkmodellens", 38.6, 0.31, [("1", 1.15, 2.08), (",", 3.17, 3.67), ("7", 4.35, 6.24), ("/", 6.78, 8.03), ("5", 8.58, 10.36), ("0", 11.01, 12.97)]),
     ("inkmodellens", 300.6, 0.31, [("6", 0.23, 2.02), ("2", 2.64, 4.61), ("5", 5.3, 7.08), ("0", 7.75, 9.7), ("4", 10.3, 12.2), ("1", 13.2, 14.2), ("7", 15.2, 17.1)]),
     ("inkmakerstar", 342.6, 0.32, [("T", 1.19, 3.04), ("*", 3.76, 5.81)]),
@@ -251,9 +261,9 @@ STEPS = 9
 
 def front(m):
     # The rim with its flat front and a narrow chamfer
-    ring(m, [(28.0, 40.0), (28.8, 40.0), (28.86, 40.06), (28.87, 44.24), (28.84, 44.33), (28.71, 44.6), (28.64, 44.64), (27.5, 44.66), (27.42, 44.62), (27.2, 44.38), (27.17, 43.5)], "rim", marks=0.35, segments=128 if m.hero else None)
+    ring(m, [(28.0, 40.0), (28.87, 40.0), (28.87, 44.28), (28.69, 44.66), (27.46, 44.66), (27.17, 44.3), (27.17, 43.5)], "rim", marks=0.35, smooth=20, segments=128 if m.hero else None)
     # Thread of the filter
-    turns = [(27.17 - 0.3 * (i % 2), 43.5 - 0.375 * i) for i in range(9)] if m.hero else [(27.17, 43.5)]
+    turns = [(27.17 - 0.14 * (i % 2), 43.5 - 0.375 * i) for i in range(9)] if m.hero else [(27.17, 43.5)]
     ring(m, [*turns, (27.17, 40.4), (26.3, 40.4)], "thread", marks=0.2, segments=112 if m.hero else None)
     ring(m, [(26.32, 40.3), (OUTER[0], OUTER[1] - 0.06), (OUTER[0] - 0.08, OUTER[1] - 0.02), INNER], "nameplate", marks=0.25, segments=112 if m.hero else None)
     tilt = math.radians(SLOPE)
@@ -265,7 +275,7 @@ def front(m):
         shape = shapely.affinity.translate(shape, -math.radians(start) * NAME_RADIUS, NAME_FOOT - NAME_RADIUS)
         zones.setdefault(zone, []).append(shape)
     for zone, shapes in zones.items():
-        on(m, ring_text(shapely.ops.unary_union(shapes), NAME_RADIUS, height, tilt=SLOPE), zone)
+        on(m, ring_text(shapely.ops.unary_union(shapes), NAME_RADIUS, height + (0 if m.hero else 0.12), tilt=SLOPE), zone)
     # Each step falls steeply and runs out flat toward the edge of the next one
     edges = [INNER] + [(20.87 - 0.632 * i, 38.76 - 0.379 * i) for i in range(STEPS - 1)] + [(15.74, 35.4)]
     if m.hero:
@@ -276,7 +286,7 @@ def front(m):
     else:
         profile = [INNER, edges[-1]]
     ring(m, [*profile, (15.7, 35.36), (15.62, 34.5)], "steps", marks=0.1, smooth=48, segments=112 if m.hero else None)
-    m.lens(Glass(at=(0, 34.75, 0), radius=15.66, axis="y", bulge=3.3, depth=52, iris=11.5, blades=6, coats=("#5a40a0", "#d8ab88", "#2c2a2c"), strength=1.0))
+    m.lens(Glass(at=(0, 34.75 + STAND[1], 0), radius=15.66, axis="y", bulge=3.3, depth=52, iris=11.5, blades=6, coats=("#45309a", "#dcae8c", "#1e1c20"), strength=0.95))
 
 
 # -- The barrel ------------------------------------------------------------------
@@ -301,26 +311,22 @@ def focus_ring(m):
     ring(m, [(28.05, 39.0), (28.05, 40.1)], "dark")
     ring(m, [(29.62, 37.96), (29.68, 37.99), (29.69, 38.86), (29.65, 38.95), (29.3, 39.12), (27.9, 39.14)], "scale", marks=0.3, segments=128 if m.hero else None)
     grip(m, 28.93, 37.97, 100, 5, -0.4)
-    ring(m, [(BAND - 0.06, 22.34), (BAND, 22.4), (BAND, 28.89), (BAND - 0.04, 28.93), (29.5, 28.94)], "scale", marks=0.3, segments=128 if m.hero else None)
+    ring(m, [(29.74, 21.5), (29.74, 23.2)], "scale")
+    ring(m, [(29.7, 22.345), (BAND - 0.02, 22.345), (BAND, 22.365), (BAND, 28.89), (BAND - 0.04, 28.93), (29.5, 28.94)], "scale", marks=0.3, segments=128 if m.hero else None)
     print_row(m, FEET, BAND, 25.93, 1.64, 0.29, "inkfeet")
-    print_row(m, [*METRES, ("∞", -1.77, 2.46)], BAND, 22.99, 1.64, 0.29, "inkscale")
-    print_row(m, [("m", -168.38, -164.39)], BAND, 23.06, 1.57, 0.3, "inkscale")
+    print_row(m, [*METRES, ("∞", -1.77, 2.46), ("m", -168.38, -164.39)], BAND, 22.99, 1.64, 0.29, "inkscale")
 
 
 def grip(m, low, high, count, rows, start):
     floor, top = 29.6, 30.5
-    if m.hero:
-        on(m, waffle(floor, top, low, high, count, rows, start), "grip")
-        ring(m, [(floor - 0.2, low), (floor - 0.2, high)], "dark")
-    else:
-        # On the rack the pyramids are too small to be seen one by one
-        ring(m, [(29.7, low), (30.2, low + 0.3), (30.2, high - 0.3), (29.7, high)], "grip")
+    on(m, waffle(floor, top, low, high, count, rows, start), "grip")
+    ring(m, [(floor - 0.2, low), (floor - 0.2, high)], "dark")
 
 
 def depth_ring(m):
     # It draws in below the lines and disappears behind the aperture ring
     under = [(28.6, 17.2), (28.72, 17.75), (28.95, 18.28), (29.18, 18.62), (29.42, 18.98), (29.6, 19.36), (29.72, 19.8), (29.8, 20.5)]
-    ring(m, [*under, (BAND, 21.6), (BAND, 22.27), (BAND - 0.06, 22.33)], "depth", marks=0.3, smooth=40, segments=128 if m.hero else None)
+    ring(m, [*under, (BAND, 21.6), (BAND, 22.285), (BAND - 0.02, 22.305), (29.7, 22.305)], "depth", marks=0.3, smooth=40, segments=128 if m.hero else None)
     print_row(m, DEPTH, BAND - 0.02, 19.44, 1.53, 0.27, "inkscale")
     print_row(m, MADE, BAND - 0.02, 19.68, 1.31, 0.24, "inkscale")
     mm = math.radians(BAND)
@@ -331,11 +337,12 @@ def depth_ring(m):
     line = [(BAND, 22.27), (BAND, 21.6), *under[:1:-1], (28.83, 18.05)]
     half = math.degrees(0.25 / BAND)
     quads = [[at(-half, r1 + 0.03, z1), at(half, r1 + 0.03, z1), at(half, r0 + 0.03, z0), at(-half, r0 + 0.03, z0)] for (r0, z0), (r1, z1) in zip(line, line[1:])]
-    on(m, faceted(np.array(quads), 60), "inkscale")
+    on(m, faceted(np.array(quads), 60), "inkindex")
 
 
 def aperture_ring(m):
     radius = 29.96
+    ring(m, [(29.3, 17.3), (28.4, 17.3)], "dark")
     ring(m, [(29.6, 14.66), (radius - 0.03, 14.67), (radius, 14.71), (radius, 17.96), (radius - 0.04, 18.03), (29.74, 18.15), (29.12, 18.17), (29.05, 18.1), (29.0, 17.2)], "stops", marks=0.3, segments=128 if m.hero else None)
     grip(m, 9.62, 14.68, 118, 3, 0.75)
     ring(m, [(28.62, 8.62), (29.55, 8.62), (29.66, 8.72), (29.86, 9.1), (29.86, 9.58), (29.8, 9.63), (29.5, 9.64)], "stops", marks=0.3, segments=112 if m.hero else None)
@@ -360,7 +367,7 @@ def under(m, shape, height, zone, thick=0.0, edge=0.06, **options):
     """A flat shape that faces the table at this height, seen as if from the front, and how thick it is."""
     shape = shapely.affinity.scale(shape, 1, -1, origin=(0, 0))
     mesh = slab(shape, thick, edge=edge, steps=1) if thick else flat(shape, print=False)
-    mesh = place(place(mesh, at=(0, 0, height + thick), matrix=np.diag([1.0, -1, -1])), matrix=UPRIGHT)
+    mesh = place(place(mesh, at=(0, 0, height + thick), matrix=np.diag([1.0, -1, -1])), at=STAND, matrix=UPRIGHT)
     m.mesh(mesh, zone, shade="point" if not thick else "atlas", turned=(np.zeros(3), np.array([0.0, 1, 0]), 0.5) if thick else None, **options)
 
 
@@ -375,13 +382,13 @@ def screws(m, places, height, hole, head):
         under(m, shapely.affinity.translate(cross, radius * math.cos(t), radius * math.sin(t)), height + 0.19, "dark", seen="hero")
 
 
-def tab(m, start, radius, foot, zone, thick=0.55):
-    """A lever: a plate across the radius that reaches down to the table, straight on one side and slanted on the other."""
-    shape = sg.Polygon([(0, 0), (4.1, 0), (4.1, foot - 3.0), (2.15, foot - 0.12), (1.95, foot), (0.12, foot), (0, foot - 0.12)])
-    middle = math.degrees(2.05 / radius)
-    t = math.radians(90 + start + middle)
+def tab(m, start, radius, foot, tip, zone, wide=4.35, slant=2.45, thick=0.55):
+    """A lever: a plate across the radius that reaches down to the tip, straight on one side and slanted on the other."""
+    tall = foot - tip
+    shape = sg.Polygon([(0, 0), (wide, 0), (wide, tall - slant), (wide / 2 + 0.12, tall - 0.13), (wide / 2 - 0.1, tall), (0.12, tall), (0, tall - 0.12)])
+    t = math.radians(90 + start + math.degrees(wide / 2 / radius))
     out, along = np.array([math.cos(t), math.sin(t), 0]), np.array([-math.sin(t), math.cos(t), 0])
-    shape = shapely.affinity.translate(shape, -2.05, 0)
+    shape = shapely.affinity.translate(shape, -wide / 2, 0)
     for way in (1, -1):
         # Two halves, one facing out and one facing the axis
         half = slab(shapely.affinity.scale(shape, -way, 1, origin=(0, 0)), thick / 2, edge=0.09, steps=1)
@@ -400,20 +407,22 @@ def mount(m):
     if m.hero:
         plate = plate.difference(dots(FLANGE_SCREWS, 1.62, 7))
     under(m, plate, 8.0, "mount", thick=0.6, edge=0.03)
-    ring(m, [(23.5, 6.0), (23.74, 6.0), (23.8, 6.06), (23.8, 8.4), (24.3, 8.4)], "mount", marks=0.4, segments=sides)
+    ring(m, [(22.28, 4.0), (22.28, 6.0), (23.74, 6.0), (23.8, 6.06), (23.8, 8.4), (24.3, 8.4)], "mount", marks=0.4, segments=sides)
     # The bayonet: three claws, and a slot in which the lever of the aperture moves
-    face = disc2d(22.28, inner=18.45, segments=24 if m.hero else 5).union(sector(100.5, 140.4, 21, 23.55, (4, 0))).union(sector(222.0, 262.0, 21, 23.55, (0, 5))).union(sector(345.5, 394.0, 21, 23.55, (0, 4)))
-    face = face.difference(shapely.ops.unary_union([sector(168.0, 205.0, 18, 21.1), sector(204.0, 251.0, 18, 19.3), sector(250.0, 279.0, 18, 20.2)]))
+    claws = shapely.ops.unary_union([sector(100.5, 140.4, 21, 23.55, (4, 0)), sector(222.0, 262.0, 21, 23.55, (0, 5)), sector(345.5, 394.0, 21, 23.55, (0, 4))])
+    face = disc2d(22.28, inner=18.45, segments=24 if m.hero else 5).union(claws)
+    face = face.difference(shapely.ops.unary_union([sector(168.0, 205.0, 18, 21.1), sector(204.0, 251.0, 18, 19.3), sector(250.0, 279.0, 18, 20.2), sector(-8.0, 19.5, 18, 22.0)]))
     if m.hero:
         face = face.difference(dots(FACE_SCREWS, 1.27, 6))
         screws(m, FLANGE_SCREWS, 8.0, 1.62, 1.42)
         screws(m, FACE_SCREWS, 2.67, 1.27, 1.1)
     under(m, face, 2.67, "mount", thick=1.4, edge=0.08)
-    ring(m, [(22.28, 4.0), (22.28, 6.0), (23.6, 6.0)], "mount", marks=0.4, segments=sides)
+    on(m, place(flat(claws.difference(disc2d(22.2)), print=False), at=(0, 0, 4.07)), "mount")
     ring(m, [(16.4, 5.6), (22.2, 5.6)], "dark", segments=sides)
     on(m, curved(18.6, 20.1, 3.1, 5.5, 251.0, 261.0, 5), "mount")
-    # The wall that shields the rear glass. It is thinner where the lever moves
-    shield = [(83, 17.37, 18.41, 0.0), (197, 17.37, 18.41, 0.0), (197, 16.9, 17.6, 0.05), (240, 17.3, 18.3, 0.2), (250, 17.37, 18.41, 0.25), (443, 17.37, 18.41, 0.25), (443, 17.37, 18.41, 0.0)]
+    under(m, sector(-9.0, 20.5, 18.2, 22.1), 3.5, "mount")
+    # The wall that shields the rear glass. Where the lever moves it is thinner and stands out further
+    shield = [(83, 17.37, 18.41, 0.0), (197, 17.37, 18.41, 0.0), (197, 18.08, 18.68, -1.58), (204, 18.08, 18.68, -1.45), (240, 17.5, 18.45, 0.0), (250, 17.37, 18.41, 0.25), (443, 17.37, 18.41, 0.25), (443, 17.37, 18.41, 0.0)]
     line = []
     for p, q in zip(shield, shield[1:]):
         n = max(int(math.ceil((q[0] - p[0]) / (4 if m.hero else 18))), 1)
@@ -425,11 +434,13 @@ def mount(m):
             k = lambda v: s1 - (r1 - v) if v > (r0 + r1) / 2 else s0 + (v - r0)
             h = lambda v: v if v == foot else y + (v - z)
             quads.append([at(b, k(p0), h(p1)), at(a, p0, p1), at(a, q0, q1), at(b, k(q0), h(q1))])
-    on(m, faceted(np.array(quads)), "tube", shade="atlas")
+    on(m, faceted(np.array(quads)), "guard", shade="atlas")
     ring(m, [(16.51, 2.2), (17.42, 2.2)], "dark")
     ring(m, [(13.98, 1.75), (16.45, 0.55), (16.51, 0.6), (16.51, 2.2)], "tube", marks=0.2, segments=sides)
-    tab(m, 170.8, 19.1, 5.5, "lever")
-    tab(m, 6.9, 21.3, 5.5, "mount")
+    tab(m, 170.9, 20.5, 5.5, -STAND[1], "lever")
+    tab(m, 6.4, 21.6, 3.5, 1.3, "mount", slant=1.6)
     # The last glass mirrors the open lens. The mirror images lie as deep as they look, so they shift when the lens turns
-    for profile, zone in (([(0, 18.7), (9.6, 18.7)], "inkreardisc"), ([(9.6, 18.7), (13.6, 10.1)], "inkrearcone"), ([(13.6, 10.1), (14.2, 10.1), (14.0, 1.7)], "inkrearwall")):
-        ring(m, profile, zone, marks=0, segments=72 if m.hero else 20)
+    around_ = dict(marks=0, segments=72 if m.hero else 20, shade="point")
+    under(m, disc2d(9.7, segments=16 if m.hero else 5), 18.7, "inkreardisc")
+    ring(m, [(9.6, 18.7), (13.6, 10.1)], "inkrearcone", **around_)
+    ring(m, [(13.6, 10.1), (14.2, 10.1), (14.0, 1.7)], "inkrearwall", **around_)

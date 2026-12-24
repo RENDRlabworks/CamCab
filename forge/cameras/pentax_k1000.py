@@ -11,7 +11,7 @@ from parts import *
 
 ZONES = {
     "chrome": "chrome",
-    "bright": "chrome-bright#bdbdbf",
+    "bright": "chrome-bright#b3b3b5",
     "turned": "chrome-turned#d3d4d7",
     "sheet": "chrome-clean#e6e9f0",
     "cast": "satin-black~0.73#0d1214",

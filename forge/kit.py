@@ -79,9 +79,9 @@ class Glass:
     bulge: float = 2.5
     #: Depth of the barrel you can see into
     depth: float = 22.0
-    #: Radius of the open iris, and its blades
+    #: Radius of the open iris, and its blades. Half a blade more (5.5) stands for straight ones, as in a leaf shutter
     iris: float = 9.0
-    blades: int = 6
+    blades: float = 6
     #: Reflection colours of the coatings, front to back
     coats: tuple[str, ...] = ("#8f7bd0", "#c98a4a", "#5f78c8")
     strength: float = 1.0

@@ -28,7 +28,7 @@ export interface Surface {
 }
 
 /** Layers of the pattern texture. */
-export const GRAINS = ["shark", "pebble", "hide", "fine", "dimple", "cast", "satin", "bark", "crease", "stroke", "weave", "cord", "used"] as const;
+export const GRAINS = ["shark", "pebble", "hide", "fine", "dimple", "cast", "satin", "bark", "crease", "lump", "bead", "weave", "cord", "used"] as const;
 export type Grain = (typeof GRAINS)[number];
 
 export const SURFACES = {
@@ -78,8 +78,8 @@ export const SURFACES = {
   vulcanite: { colour: "#101215", rough: 0.34, grain: "shark", tile: 34, bump: 0.95 },
   /** Swollen pebbles, as on the twin lens reflexes. */
   pebbled: { colour: "#121316", rough: 0.38, grain: "pebble", tile: 36, bump: 1 },
-  /** Real leather with a net of fine creases. */
-  leather: { colour: "#111214", rough: 0.33, grain: "hide", tile: 28, bump: 1 },
+  /** Coarse hide with deep folds, as on the Mamiya C330 and the Minolta CLE. */
+  leather: { colour: "#111214", rough: 0.38, grain: "hide", tile: 21, bump: 1 },
   /** Moulded leatherette, small and even. */
   leatherette: { colour: "#111214", rough: 0.335, grain: "fine", tile: 21, bump: 1 },
   /** Older leatherette, smooth with open pores. */
@@ -87,10 +87,12 @@ export const SURFACES = {
   /** Rough leatherette with upright furrows, as on Pentax. */
   bark: { colour: "#121416", rough: 0.34, grain: "bark", tile: 25, bump: 1.1 },
   corded: { colour: "#1f2524", rough: 0.34, grain: "cord", tile: 25, bump: 1.1 },
-  /** Flat covering with thin creases both ways, as on later Leicas and the Minolta SR-T. */
+  /** Flat covering with thin creases both ways, as on later Leicas. */
   creased: { colour: "#131417", rough: 0.3, grain: "crease", tile: 27, bump: 1.1 },
-  /** Fine upright strokes, nearly smooth from a distance. */
-  stroked: { colour: "#131417", rough: 0.34, grain: "stroke", tile: 21, bump: 1 },
+  /** Coarse leatherette with leaning lumps, as on the Autocord. */
+  lumped: { colour: "#302b30", rough: 0.36, grain: "lump", tile: 18.8, bump: 1 },
+  /** Small beads in level rows, as on the Minolta SR-T. */
+  beaded: { colour: "#0a0a0e", rough: 0.34, grain: "bead", tile: 36, bump: 1 },
   /** Cloth pattern with rows of small pyramids, as on the Olympus Trip. */
   woven: { colour: "#2f2f33", rough: 0.36, grain: "weave", tile: 22.2, bump: 1.1 },
 
