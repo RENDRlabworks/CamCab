@@ -63,6 +63,8 @@ class Part:
     shade: str = "atlas"
     #: For turned parts: a point on the axis, the axis itself and how visible the tool marks are
     turned: tuple | None = None
+    #: Where each point lies once the surface is laid out flat, in millimetres. The baker fills this in
+    uv: np.ndarray | None = None
 
 
 @dataclass

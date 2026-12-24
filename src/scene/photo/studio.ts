@@ -17,6 +17,8 @@ export interface Softbox {
   power: number;
   /** Panes across and up, for daylight through a window. */
   panes?: [number, number];
+  /** A round dish with a hot centre instead of a box. */
+  round?: boolean;
 }
 
 export interface Studio {
@@ -24,9 +26,13 @@ export interface Studio {
   top: string;
   horizon: string;
   table: string;
+  /** Brightness of those three, 1 if left out. */
+  power?: number;
   boxes: Softbox[];
   /** How dark it is around the camera, 0 to 1. This part moves with the viewer. */
   gap?: number;
+  /** How dark the strip above the far edge of the table is, 0 to 1. Lenses mirror it as a crisp line. */
+  edge?: number;
 }
 
 const MAX = 12;
@@ -34,9 +40,10 @@ const MAX = 12;
 const fragmentShader = /* glsl */ `
 varying vec3 vDir;
 uniform vec3 uTop, uHorizon, uTable;
+uniform float uEdge;
 uniform int uCount;
 uniform vec3 uAt[${MAX}];
-uniform vec4 uSize[${MAX}]; // half width, half height, softness, panes across + 16 * panes up
+uniform vec4 uSize[${MAX}]; // half width, half height, softness, panes across + 16 * panes up or -1 for a dish
 uniform vec3 uColour[${MAX}];
 
 void main() {
@@ -60,6 +67,11 @@ void main() {
     // Brighter where the lamp sits behind the cloth
     float lamp = mix(0.62, 1.0, exp(-1.6 * dot(q, q)));
     float on = edge.x * edge.y;
+    if (uSize[i].w < -0.5) {
+      float r = length(q);
+      on = 1.0 - smoothstep(1.0 - s, 1.0 + s, r);
+      lamp = mix(0.5, 1.0, exp(-5.0 * r * r));
+    }
     if (uSize[i].w > 0.5) {
       vec2 panes = vec2(mod(uSize[i].w, 16.0), floor(uSize[i].w / 16.0));
       vec2 p = vec2(dot(hit, right), dot(hit, above)) / uSize[i].xy * 0.5 + 0.5;
@@ -69,12 +81,14 @@ void main() {
     if (uColour[i].r < 0.0) c *= 1.0 + uColour[i] * on;
     else c += uColour[i] * on * lamp;
   }
+  c *= 1.0 - uEdge * smoothstep(-0.262, -0.24, up) * (1.0 - smoothstep(-0.2, 0.02, up));
   gl_FragColor = vec4(c, 1.0);
 }
 `;
 
 export function buildStudio(renderer: WebGLRenderer, studio: Studio, size = 256): { texture: Texture; top: number; gap: number; dispose: () => void } {
   const pad = <T>(make: () => T, given: T[]) => [...given, ...Array.from({ length: MAX - given.length }, make)];
+  const room = studio.power ?? 1;
   const material = new ShaderMaterial({
     side: BackSide,
     depthWrite: false,
@@ -82,12 +96,13 @@ export function buildStudio(renderer: WebGLRenderer, studio: Studio, size = 256)
     vertexShader: "varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader,
     uniforms: {
-      uTop: { value: new Color(studio.top) },
-      uHorizon: { value: new Color(studio.horizon) },
-      uTable: { value: new Color(studio.table) },
+      uTop: { value: new Color(studio.top).multiplyScalar(room) },
+      uHorizon: { value: new Color(studio.horizon).multiplyScalar(room) },
+      uTable: { value: new Color(studio.table).multiplyScalar(room) },
+      uEdge: { value: studio.edge ?? 0 },
       uCount: { value: studio.boxes.length },
       uAt: { value: pad(() => new Vector3(0, 1, 0), studio.boxes.map((b) => new Vector3(...b.at))) },
-      uSize: { value: pad(() => new Vector4(1, 1, 0.1, 0), studio.boxes.map((b) => new Vector4(...b.size, b.soft, b.panes ? b.panes[0] + 16 * b.panes[1] : 0))) },
+      uSize: { value: pad(() => new Vector4(1, 1, 0.1, 0), studio.boxes.map((b) => new Vector4(...b.size, b.soft, b.round ? -1 : b.panes ? b.panes[0] + 16 * b.panes[1] : 0))) },
       uColour: { value: pad(() => new Vector3(), studio.boxes.map((b) => (b.power < 0 ? new Vector3(b.power, b.power, b.power) : new Vector3().setFromColor(new Color(b.colour)).multiplyScalar(b.power)))) },
     },
   });
@@ -124,38 +139,31 @@ export const DARK_STUDIO: Studio = {
     { at: [-2.7, -0.2, 2.6], size: [0.9, 1.3], soft: 0.75, colour: "#fcfcfd", power: 1.3 },
     // A weaker one to the right, so a front turned the other way does not go black
     { at: [2.7, -0.3, 2.6], size: [0.9, 1.2], soft: 0.75, colour: "#fdfcfa", power: 0.8 },
-    // Small softbox near the camera, which draws one crisp shape on every glass in a lens
-    { at: [-1.2, 1.05, 3.0], size: [0.42, 0.62], soft: 0.09, colour: "#f8faff", power: 6 },
+    // Round dish near the camera, which draws one crisp disc on every glass in a lens
+    { at: [-1.2, 1.05, 3.0], size: [0.5, 0.5], soft: 0.16, colour: "#f8faff", power: 7.5, round: true },
     // Hair light from behind
     { at: [0.4, 2.8, -2.4], size: [2.2, 0.7], soft: 0.4, colour: "#ffffff", power: 2.2 },
   ],
 };
 
 /**
- * White light tent, as camera shops use for their product photos: paper all around, so silver
- * stays bright on every side. A few brighter and darker cards keep round metal from looking flat.
+ * The studio of a camera shop, worked out from 35 of its product photos: how bright silver,
+ * leather and black paint are there tells how bright every direction is. White paper all
+ * around, a softbox on either side, and a dark patch where the photographer stands. That patch
+ * gives flat fronts their gradient and black parts their depth.
  */
 export const LIGHT_STUDIO: Studio = {
-  top: "#ececec",
-  horizon: "#e6e6e8",
-  table: "#e6e6e7",
-  gap: 0.5,
+  top: "#fdfdfd",
+  horizon: "#f5f6f7",
+  table: "#ecedee",
+  power: 1.25,
+  edge: 0.5,
   boxes: [
-    // The main light, above the camera and to the left. Every bump catches it on its upper edge
-    { at: [-0.4, 2.2, 2.2], size: [1.6, 0.9], soft: 0.3, colour: "#f8fbff", power: 5.6 },
-    { at: [-3.2, 1.0, 1.0], size: [0.55, 2.0], soft: 0.35, colour: "#fbfcff", power: 1.2 },
-    { at: [3.3, 1.0, 0.8], size: [0.55, 1.9], soft: 0.4, colour: "#fffdfa", power: 1.0 },
-    { at: [-1.6, -0.7, 2.9], size: [1.0, 0.8], soft: 0.9, colour: "#fbfcff", power: 0.45 },
-    // Brighter on one side of the camera than on the other, so flat fronts show a gradient
-    { at: [-1.6, 0.4, 2.9], size: [1.15, 1.5], soft: 0.9, colour: "#fbfcff", power: 0.62 },
-    { at: [1.5, 0.1, 2.9], size: [1.0, 1.4], soft: 0.9, colour: "#000", power: -0.32 },
-    { at: [0.4, 2.8, -2.4], size: [2.4, 0.8], soft: 0.4, colour: "#ffffff", power: 0.6 },
-    // Grey flags beside the item, so round metal has darker edges
-    { at: [-2.6, 0.2, -1.2], size: [0.8, 1.8], soft: 0.5, colour: "#000", power: -0.3 },
-    { at: [2.6, 0.2, 1.7], size: [0.4, 1.7], soft: 0.6, colour: "#000", power: -0.3 },
-    { at: [2.6, 0.2, -1.4], size: [0.8, 1.7], soft: 0.5, colour: "#000", power: -0.3 },
-    // Light from below, as the paper throws it back
-    { at: [0.0, -3.0, 0.4], size: [2.6, 2.2], soft: 0.6, colour: "#fbfcff", power: 0.3 },
+    { at: [-2.81, 0.73, 0.75], size: [2.0, 1.1], soft: 0.12, colour: "#fdfeff", power: 1.97 },
+    { at: [2.81, 0.52, 0.91], size: [1.83, 0.64], soft: 0.5, colour: "#fffefd", power: 3.75 },
+    { at: [-0.31, -0.42, 2.95], size: [2.39, 2.21], soft: 0.77, colour: "#000", power: -0.97 },
+    // The paper in front of the item, which its lower half reflects
+    { at: [-0.24, -1.08, 2.79], size: [1.97, 0.84], soft: 0.56, colour: "#fdfdff", power: 0.5 },
   ],
 };
 

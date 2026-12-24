@@ -8,8 +8,8 @@ Each camera is one Python file in `cameras/`, written from measurements of photo
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python build.py leica-m3 --draft   # lifted version only, rougher light, a few seconds
-.venv/bin/python build.py leica-m3           # both versions
+.venv/bin/python build.py leica-m3 --draft   # lifted version only, rougher light, under a minute
+.venv/bin/python build.py leica-m3           # both versions, a few minutes
 python3 index.py                             # lists the finished models for the app
 ```
 
@@ -43,14 +43,14 @@ The camera faces +Z, up is +Y, and +X is on the right when you look at its front
 | `kit.py` | Solids, turned and knurled parts, lettering, lenses |
 | `parts.py` | Parts many cameras share: flash shoes, cranks, lugs, finder windows |
 | `strokes.py` | Single line lettering as an engraver cuts it |
-| `bake.py` | Light that reaches every point, edge wear, and the `.cam` file format |
+| `bake.py` | Leaves out what nobody can see, then works out how light reaches every point and where edges wear. Writes the `.cam` file |
 | `fonts/` | Fonts for printed names, each with its licence |
 
 ## Two versions
 
 | | For | Triangles | Size |
 | --- | --- | --- | --- |
-| `.shelf.cam` | The rack, about 180 pixels wide | up to 16,000 | about 200 kB |
-| `.hero.cam` | The lifted item, loaded when you tap it | up to 160,000 | up to 1.4 MB |
+| `.shelf.cam` | The rack, about 180 pixels wide | up to 17,000 | about 200 kB |
+| `.hero.cam` | The lifted item, loaded when you tap it | up to 175,000 | about 2 MB |
 
 Both come from the same code. `m.hero` is false for the rack version, which leaves out the smallest parts.

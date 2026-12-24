@@ -595,7 +595,7 @@ def lens(m):
         r, z = r - 0.34, z - 0.62
     funnel += [(11.7, 57.0), (11.7, 56.2), (10.3, 55.9), (10.2, 54.6)]
     turn(funnel, "inner", bevel=0, marks=0.5, segments=96)
-    m.lens(Glass(at=(x, y, 54.4), radius=10.3, bulge=1.7, depth=17, iris=3.2, blades=12, coats=("#8f86d8", "#7a6fd0", "#b79a6a"), strength=1.0))
+    m.lens(Glass(at=(x, y, 54.4), radius=10.3, bulge=1.7, depth=17, iris=3.2, blades=12, coats=("#5f5a7c", "#6b5f7a", "#8c7c6c"), strength=0.85))
 
 
 def grips(m, x, y, radius, z0, z1, arcs, pitch):

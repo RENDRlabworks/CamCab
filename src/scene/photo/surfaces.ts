@@ -31,16 +31,16 @@ export type Grain = (typeof GRAINS)[number];
 
 export const SURFACES = {
   // Plated and polished metal
-  /** Satin chrome with a few pits, as on a camera that has been used. */
-  chrome: { colour: "#ced1d5", rough: 0.31, metal: 1, grain: "satin", tile: 34, bump: 0.3 },
+  /** Satin chrome with a pit here and there, as on a camera that has been used. */
+  chrome: { colour: "#dedfe4", rough: 0.31, metal: 1, grain: "satin", tile: 34, bump: 0.14},
   /** Satin chrome without a mark on it, also plated plastic. */
-  "chrome-clean": { colour: "#cfd2d6", rough: 0.29, metal: 1 },
+  "chrome-clean": { colour: "#d3d4d9", rough: 0.29, metal: 1 },
   "chrome-bright": { colour: "#d6d8db", rough: 0.1, metal: 1 },
-  "chrome-turned": { colour: "#cfd2d6", rough: 0.24, metal: 1 },
+  "chrome-turned": { colour: "#d9dade", rough: 0.24, metal: 1 },
   steel: { colour: "#b4b2ad", rough: 0.26, metal: 1 },
   nickel: { colour: "#cfc8ba", rough: 0.22, metal: 1 },
   aluminium: { colour: "#d6d7d8", rough: 0.36, metal: 1 },
-  titanium: { colour: "#b3a893", rough: 0.36, metal: 1, grain: "satin", tile: 30, bump: 0.2 },
+  titanium: { colour: "#b3a893", rough: 0.36, metal: 1, grain: "satin", tile: 30, bump: 0.14},
   brass: { colour: "#d9b46a", rough: 0.3, metal: 1 },
   gunmetal: { colour: "#6d6d70", rough: 0.3, metal: 1 },
   /** Metallic paint on plastic. */
@@ -49,12 +49,12 @@ export const SURFACES = {
 
   // Black finishes
   /** Black lacquer over brass, worn on the edges. */
-  enamel: { colour: "#0f0f12", rough: 0.5, coat: 1, coatRough: 0.17, wear: 0.5 },
+  enamel: { colour: "#08080a", rough: 0.5, coat: 1, coatRough: 0.15, wear: 0.5 },
   /** Black lacquer in new condition. */
-  "enamel-new": { colour: "#0f0f12", rough: 0.5, coat: 1, coatRough: 0.19 },
+  "enamel-new": { colour: "#08080a", rough: 0.5, coat: 1, coatRough: 0.2},
   /** Baked satin paint, on doors and hinges. */
-  "satin-black": { colour: "#0f0f12", rough: 0.5, coat: 1, coatRough: 0.34 },
-  "black-chrome": { colour: "#48484b", rough: 0.36, metal: 0.85, grain: "satin", tile: 34, bump: 0.25, wear: 0.12 },
+  "satin-black": { colour: "#08080a", rough: 0.5, coat: 1, coatRough: 0.27},
+  "black-chrome": { colour: "#444447", rough: 0.31, metal: 0.85, grain: "satin", tile: 34, bump: 0.14, wear: 0.12 },
   /** Lens barrels and rings. */
   anodised: { colour: "#111114", rough: 0.45, coat: 0.75, coatRough: 0.3, wear: 0.08 },
   "matte-black": { colour: "#0f0f12", rough: 0.6, coat: 0.3, coatRough: 0.5 },
@@ -69,21 +69,21 @@ export const SURFACES = {
 
   // Coverings
   /** Leica: hard rubber with swollen pebbles. */
-  vulcanite: { colour: "#15181b", rough: 0.4, grain: "shark", tile: 34, bump: 0.95 },
+  vulcanite: { colour: "#101215", rough: 0.4, grain: "shark", tile: 34, bump: 0.95 },
   /** Swollen pebbles, as on the twin lens reflexes. */
-  pebbled: { colour: "#17181b", rough: 0.46, grain: "pebble", tile: 32, bump: 1.1 },
+  pebbled: { colour: "#121316", rough: 0.46, grain: "pebble", tile: 35, bump: 1.1 },
   /** Real leather with a net of fine creases. */
-  leather: { colour: "#17191b", rough: 0.46, grain: "hide", tile: 28, bump: 1 },
+  leather: { colour: "#111214", rough: 0.5, grain: "hide", tile: 28, bump: 1 },
   /** Moulded leatherette, small and even. */
-  leatherette: { colour: "#17191c", rough: 0.46, grain: "fine", tile: 22, bump: 1 },
-  /** Older leatherette with low bumps and pin holes. */
-  dimpled: { colour: "#17181b", rough: 0.46, grain: "dimple", tile: 24, bump: 1 },
+  leatherette: { colour: "#111214", rough: 0.5, grain: "fine", tile: 26, bump: 1 },
+  /** Older leatherette, smooth with open pores. */
+  dimpled: { colour: "#111214", rough: 0.4, grain: "dimple", tile: 24, bump: 1 },
   /** Rough leatherette with upright furrows, as on Pentax. */
-  bark: { colour: "#1c1f21", rough: 0.5, grain: "bark", tile: 26, bump: 1.1 },
+  bark: { colour: "#121416", rough: 0.5, grain: "bark", tile: 28, bump: 1.1 },
   /** Flat covering with thin creases both ways, as on later Leicas and the Minolta SR-T. */
-  creased: { colour: "#212326", rough: 0.5, grain: "crease", tile: 34, bump: 1.1 },
+  creased: { colour: "#131417", rough: 0.5, grain: "crease", tile: 41, bump: 1.1 },
   /** Fine upright strokes, nearly smooth from a distance. */
-  stroked: { colour: "#212226", rough: 0.5, grain: "stroke", tile: 21, bump: 1 },
+  stroked: { colour: "#131417", rough: 0.5, grain: "stroke", tile: 21, bump: 1 },
   /** Cloth pattern with rows of small pyramids, as on the Olympus Trip. */
   woven: { colour: "#2f2f33", rough: 0.48, grain: "weave", tile: 22.2, bump: 1.1 },
 

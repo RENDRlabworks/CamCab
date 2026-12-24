@@ -1,4 +1,34 @@
 {
+  "canon-ae1": {
+    "factory": "chrome",
+    "low": [
+      -73.0,
+      -0.2,
+      -19.4
+    ],
+    "high": [
+      71.3,
+      88.4,
+      62.5
+    ],
+    "shelf": "c5766eaf",
+    "hero": "ee214882"
+  },
+  "contax-t2": {
+    "factory": "chrome",
+    "low": [
+      -59.6,
+      -0.5,
+      -17.3
+    ],
+    "high": [
+      59.6,
+      65.0,
+      27.6
+    ],
+    "shelf": "1f65f20f",
+    "hero": "96e294f3"
+  },
   "leica-m3": {
     "factory": "chrome",
     "low": [
@@ -11,8 +41,23 @@
       77.5,
       64.1
     ],
-    "shelf": "68737350",
-    "hero": "2cd4b744"
+    "shelf": "1ec0024b",
+    "hero": "2ab873b7"
+  },
+  "leica-m6": {
+    "factory": "black",
+    "low": [
+      -73.3,
+      -0.0,
+      -19.6
+    ],
+    "high": [
+      73.3,
+      80.6,
+      58.6
+    ],
+    "shelf": "d1239f62",
+    "hero": "eeab6cda"
   },
   "nikon-fm2": {
     "factory": "chrome",
@@ -26,8 +71,38 @@
       90.8,
       74.2
     ],
-    "shelf": "6993eb50",
-    "hero": "d2ec1183"
+    "shelf": "b3fc7929",
+    "hero": "a83bb44f"
+  },
+  "olympus-om1": {
+    "factory": "chrome",
+    "low": [
+      -70.5,
+      -0.6,
+      -17.9
+    ],
+    "high": [
+      70.0,
+      82.6,
+      67.2
+    ],
+    "shelf": "39fc0b22",
+    "hero": "f14096e1"
+  },
+  "pentax-k1000": {
+    "factory": "chrome",
+    "low": [
+      -72.5,
+      -0.2,
+      -20.9
+    ],
+    "high": [
+      72.7,
+      92.5,
+      63.0
+    ],
+    "shelf": "e00a221d",
+    "hero": "eb77792f"
   },
   "rolleiflex-28f": {
     "factory": "two-tone",
@@ -41,7 +116,22 @@
       150.6,
       71.3
     ],
-    "shelf": "161e291d",
-    "hero": "d436745d"
+    "shelf": "d53687b1",
+    "hero": "bbac8d6d"
+  },
+  "yashica-mat-124g": {
+    "factory": "black",
+    "low": [
+      -49.2,
+      0.0,
+      -35.0
+    ],
+    "high": [
+      52.6,
+      147.9,
+      66.8
+    ],
+    "shelf": "95affd00",
+    "hero": "16d9a071"
   }
 }

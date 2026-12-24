@@ -70,7 +70,7 @@ vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
       vec3 inward = toModel * normalize(vec3(-q / max(rr, 1e-3), 0.9));
       vec3 edgeOn = toModel * normalize(vec3(q / max(rr, 1e-3) * 0.55, 1.0));
       float rim = smoothstep(0.0, 0.008, far) * smoothstep(0.03, 0.016, far);
-      through += seen * exp(-1.4 * e.x) * (radiance(inward, 0.45) * (0.006 + 0.012 * ribs) + radiance(edgeOn, 0.25) * 0.09 * rim);
+      through += seen * exp(-1.4 * e.x) * (radiance(inward, 0.45) * (0.006 + 0.012 * ribs) + radiance(edgeOn, 0.25) * 0.045 * rim);
       stopped = true;
       break;
     }
@@ -114,8 +114,10 @@ vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
     float turnedAway = clamp(dot(-d, ne), 0.0, 1.0);
     vec3 white = vec3(0.5 * pow5(1.0 - turnedAway));
     if (k == 2) {
-      vec3 x = clamp((vec3(0.94, 0.93, 0.92) - turnedAway) / 0.44, 0.0, 1.0);
-      white = 0.72 * x * x * (1.0 - 0.85 * smoothstep(vec3(0.55), vec3(0.4), vec3(turnedAway) + vec3(-0.012, 0.0, 0.012)));
+      vec3 x = clamp((vec3(0.94, 0.93, 0.925) - turnedAway) / 0.52, 0.0, 1.0);
+      // Weaker on lenses with better coatings, whose inner reflection is darker
+      float strong = 0.6 + 4.2 * min(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.3);
+      white = min(strong * x * x * x * x, 1.5) * mix(vec3(1.0, 0.95, 0.95), vec3(0.95, 1.0, 1.08), x) * (1.0 - 0.85 * smoothstep(vec3(0.5), vec3(0.36), vec3(turnedAway) + vec3(-0.012, 0.0, 0.012)));
     }
     vec3 share = c.rgb * c.a * (0.06 - 0.006 * float(k)) + white;
     vec3 ghost = radiance(leave, 0.03 + 0.015 * float(k)) * share;
@@ -123,7 +125,7 @@ vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
     if (uGlow > 0.001) ghost += textureLod(uGel, leave, 0.6).rgb * uGlow * (c.rgb * 0.02 + 0.5 * white);
 #endif
     through += seen * ghost * smoothstep(e.z, e.z * 0.985, rr);
-    seen *= 0.95 - white;
+    seen *= max(0.95 - white, 0.0);
   }
   return light + through * (1.0 - fresnel);
 }

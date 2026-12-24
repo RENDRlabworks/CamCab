@@ -16,6 +16,9 @@ from kit import HERE, Model
 
 OUT = HERE.parent / "public" / "models"
 
+#: How many zones, one per lens glass included, and how many glasses the app's material has room for
+ZONES, GLASSES = 40, 4
+
 LEATHER = {"tan": "#8f5729", "oxblood": "#6b1f28", "forest": "#23493a", "navy": "#223f6d"}
 
 
@@ -57,9 +60,15 @@ def build(name: str, draft=False, out=OUT):
         start = time.time()
         model = Model(name, dict(module.ZONES), detail=detail)
         module.build(model)
+        if len(model.zones) > ZONES or len(model.glass) > GLASSES:
+            raise ValueError(f"{name} has {len(model.zones)} zones and {len(model.glass)} glasses, the app takes {ZONES} and {GLASSES}")
         solid = time.time() - start
-        size, rays = (512, 24) if draft else (1024, 96) if detail == "hero" else (256, 96)
-        baked = bake(model, size, rays)
+        if draft:
+            baked = bake(model, 512, 24)
+        elif detail == "hero":
+            baked = bake(model, 1024, 96, extra=384, longest=8)
+        else:
+            baked = bake(model, 256, 96, longest=30)
         meta = dict(
             id=name,
             zones=list(model.zones),
@@ -72,7 +81,8 @@ def build(name: str, draft=False, out=OUT):
             finishes=finishes(module),
         )
         path = out / f"{name}.{detail}.cam"
-        info = write(path, baked, meta)
+        # On the shelf a camera is a finger wide and many load at once, so its pictures can be coarser
+        info = write(path, baked, meta) if detail == "hero" else write(path, baked, meta, quality=72, exact=84)
         print(f"{path.name:28} {info['triangles']:7,} triangles  {path.stat().st_size / 1024:6.0f} kB  shape {solid:.1f} s, light {time.time() - start - solid:.1f} s", flush=True)
 
 

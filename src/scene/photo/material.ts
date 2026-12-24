@@ -1,5 +1,5 @@
 import { Color, DataTexture, ShaderMaterial, Texture, Vector3, Vector4 } from "three";
-import { pool, POOL_GLSL } from "../pool";
+import { DITHER_GLSL, pool, POOL_GLSL } from "../pool";
 import { GLASS_GLSL } from "./glass";
 import type { CameraModel } from "./load";
 import { GRAINS, surface, type Surface, type SurfaceName } from "./surfaces";
@@ -56,7 +56,7 @@ out vec3 vNormal;
 out vec3 vWorld;
 out vec4 vTurn;
 out vec2 vUv;
-out vec2 vOpen;
+centroid out vec2 vOpen; // at the rim of a triangle it must not run past the values at its corners
 flat out vec4 fA;
 flat out vec4 fB;
 flat out vec4 fC;
@@ -88,7 +88,7 @@ in vec3 vNormal;
 in vec3 vWorld;
 in vec4 vTurn;
 in vec2 vUv;
-in vec2 vOpen;
+centroid in vec2 vOpen;
 flat in vec4 fA; // colour, roughness
 flat in vec4 fB; // metal, coat, coat roughness, wear
 flat in vec4 fC; // pattern layer, repeat in mm, bump, kind
@@ -109,6 +109,10 @@ uniform sampler2DArray uGrain;
 uniform float uGrounded;
 #include <common>
 ${POOL_GLSL}
+${DITHER_GLSL}
+
+// Patterns are read a little out of focus. Sharper than any lens, they would look drawn
+#define SOFT 1.74
 
 mat3 spin; // from the item to the world, without its size
 
@@ -140,13 +144,37 @@ vec2 returned(float rough, float nv) {
   return vec2(-1.04, 1.04) * a + r.zw;
 }
 
+vec3 stepX, stepY; // how far the next pixel is on the model
+/** Reads the covering on one of six planes: three sides, three slopes. Neighbouring pixels may read another one. */
+vec4 pattern(int face, out vec3 slope) {
+  vec3 s = sign(vNormal), u = vec3(1.0, 0.0, 0.0), v = vec3(0.0, 1.0, 0.0);
+  if (face == 0 || face == 5) u = vec3(0.0, 0.0, 1.0);
+  if (face == 1) v = vec3(0.0, 0.0, 1.0);
+  if (face == 3) v = vec3(0.0, 0.7071, -0.7071 * s.y * s.z);
+  if (face == 4) u = vec3(0.7071, 0.0, -0.7071 * s.x * s.z);
+  if (face == 5) v = vec3(-0.7071 * s.x * s.y, 0.7071, 0.0);
+  vec3 q = vModel / fC.y, dx = stepX * SOFT / fC.y, dy = stepY * SOFT / fC.y;
+  vec4 g = textureGrad(uGrain, vec3(dot(q, u), dot(q, v), fC.x), vec2(dot(dx, u), dot(dx, v)), vec2(dot(dy, u), dot(dy, v)));
+  slope = (u * (g.x - 0.5) + v * (g.y - 0.5)) * 4.0;
+  return g;
+}
+
 ${GLASS_GLSL}
 
 void main() {
   spin = mat3(modelMatrix) / length(modelMatrix[0].xyz);
   vec3 nModel = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+#ifdef HERO
+  if (fC.w < 9.5) {
+    // Pressed metal and moulded shells are never quite flat, so reflections in them bend a little
+    vec3 dent = sin(vModel.yzx * vec3(0.19, 0.23, 0.17) + 1.9 * sin(vModel.zxy * vec3(0.083, 0.071, 0.097)));
+    nModel = normalize(nModel + 0.007 * dent);
+  }
+#endif
   vec3 toEye = normalize(cameraPosition - vWorld);
   look = toEye;
+  stepX = dFdx(vModel);
+  stepY = dFdy(vModel);
   vec3 colour = fA.rgb;
   float rough = fA.a;
   float metal = fB.x;
@@ -157,43 +185,39 @@ void main() {
 
   vec3 baked = texture(uShade, vUv).rgb;
   vec3 bentModel = normalize(texture(uBent, vUv).xyz * 2.0 - 1.0 + nModel * 0.001);
-  float open = baked.x;
-  float bounce = baked.z;
   if (vOpen.x < 0.999) {
-    open = vOpen.x;
-    bounce = vOpen.y;
+    // Small parts have no place in the pictures and carry their light at the corners
+    baked = vec3(vOpen.x, 0.0, vOpen.y);
     bentModel = nModel;
   }
+  float open = baked.x;
+  float bounce = baked.z;
   float shut = 1.0;
 
   vec3 flatModel = nModel;
   float slow = 0.5;
   if (fC.x > -0.5) {
-    vec3 q = vModel / fC.y;
+    // The pattern lies on the sides of the model and on the slopes halfway between them
+    vec3 a = abs(nModel);
+    float faces[6] = float[6](a.x, a.y, a.z, (a.y + a.z) * 0.7071, (a.x + a.z) * 0.7071, (a.x + a.y) * 0.7071);
+    int first = 0, second = -1;
+    for (int i = 1; i < 6; i++) if (faces[i] > faces[first]) first = i;
     vec3 slope;
-    float high;
+    vec4 g = pattern(first, slope);
 #ifdef HERO
-    // Read the pattern from the side the surface faces, with a quick hand-over between sides
-    vec3 w = pow(abs(nModel), vec3(9.0));
-    w /= w.x + w.y + w.z;
-    vec4 gx = texture(uGrain, vec3(q.zy, fC.x));
-    vec4 gy = texture(uGrain, vec3(q.xz, fC.x));
-    vec4 gz = texture(uGrain, vec3(q.xy, fC.x));
-    vec2 sx = (gx.xy - 0.5) * 4.0, sy = (gy.xy - 0.5) * 4.0, sz = (gz.xy - 0.5) * 4.0;
-    slope = w.x * vec3(0.0, sx.y, sx.x) + w.y * vec3(sy.x, 0.0, sy.y) + w.z * vec3(sz.xy, 0.0);
-    high = w.x * gx.z + w.y * gy.z + w.z * gz.z;
-    slow = w.x * gx.w + w.y * gy.w + w.z * gz.w;
-#else
-    // On the shelf a pebble is two pixels wide, so the main side alone will do
-    vec3 side = abs(nModel);
-    bool alongX = side.x > max(side.y, side.z);
-    bool alongY = !alongX && side.y > side.z;
-    vec4 g = texture(uGrain, vec3(alongX ? q.zy : alongY ? q.xz : q.xy, fC.x));
-    vec2 s = (g.xy - 0.5) * 4.0;
-    slope = alongX ? vec3(0.0, s.y, s.x) : alongY ? vec3(s.x, 0.0, s.y) : vec3(s, 0.0);
-    high = g.z;
-    slow = g.w;
+    // Between two of them there is a quick hand-over. On the shelf a pebble is two pixels wide and nobody sees the seam
+    for (int i = 0; i < 6; i++) if (i != first && (second < 0 || faces[i] > faces[second])) second = i;
+    float other = pow(faces[second] / faces[first], 30.0);
+    if (other > 0.02) {
+      vec3 slope2;
+      vec4 g2 = pattern(second, slope2);
+      other /= 1.0 + other;
+      slope = mix(slope, slope2, other);
+      g = mix(g, g2, other);
+    }
 #endif
+    float high = g.z;
+    slow = g.w;
     slope -= nModel * dot(slope, nModel);
     nModel = normalize(nModel - slope * fC.z);
     if (metal < 0.5) {
@@ -246,15 +270,12 @@ void main() {
     // Bumps must not reflect what lies behind the surface
     float horizon = clamp(1.0 + 1.4 * dot(r, flatN), 0.0, 1.0);
     if (fC.x > -0.5 && metal < 0.5) {
-      // The steep side of a pad faces its neighbour across the fold instead of the studio, and its
-      // lower side lies in its own shadow, as the light comes from above
+      // The steep side of a pad faces its neighbour across the fold instead of the studio
       float aside = smoothstep(-0.3, 0.9, dot(r, flatN) / max(dot(toEye, flatN), 0.25));
-      float under = smoothstep(0.0, 0.6, flatN.y - n.y);
-      horizon *= mix(0.15, 1.0, aside) * (1.0 - 0.6 * under);
-      shut *= 1.0 - 0.45 * under;
+      horizon *= mix(0.5, 1.0, aside);
     }
-    // Under a clear coat the paint below only adds a faint haze, from fine scratches in the coat
-    vec3 f0 = mix(vec3(mix(0.04, 0.016, coat)), colour, metal);
+    // Coverings are waxed and shine more than bare plastic. Under a clear coat next to nothing is left
+    vec3 f0 = mix(vec3(mix(fC.x > -0.5 ? 0.05 : 0.04, 0.004, coat)), colour, metal);
     vec2 fab = returned(rough, nv);
     vec3 spec = f0 * fab.x + fab.y;
     // Light that bounces more than once between the facets of rough metal
@@ -291,7 +312,7 @@ void main() {
     if (coat > 0.0) {
       vec3 rc = reflect(-toEye, flatN);
       float nvc = clamp(dot(flatN, toEye), 0.0, 1.0);
-      float fresnel = (0.05 + 0.95 * pow5(1.0 - nvc)) * coat;
+      float fresnel = (0.058 + 0.942 * pow5(1.0 - nvc)) * coat;
       float seenCoat = mix(0.04, 1.0, escape(rc, bent, open, coatRough));
       vec3 gloss = radiance(rc, coatRough) * seenCoat;
 #ifdef HERO
@@ -311,11 +332,17 @@ void main() {
     }
   }
 
+  // Deep tones in product photos lean toward blue, bright silver does not
+  outLight *= mix(vec3(0.99, 1.0, 1.13), vec3(1.0), smoothstep(0.0, 0.6, dot(outLight, vec3(0.2126, 0.7152, 0.0722))));
+
   float contact = mix(0.5, 1.0, smoothstep(-2.0, 26.0, vModel.y));
   outLight *= mix(1.0, contact * poolLight(), uGrounded);
   gl_FragColor = vec4(outLight, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+#ifdef HERO
+  gl_FragColor.rgb += dither() * 2.0;
+#endif
 }
 
 `;
