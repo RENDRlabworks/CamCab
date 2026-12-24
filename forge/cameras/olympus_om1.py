@@ -16,7 +16,7 @@ ZONES = {
     "bright": "chrome-bright",
     "turned": "chrome-turned",
     "satin": "steel",
-    "skin": "leatherette@1.1*0.7#191c1f",
+    "skin": "leatherette@1.04*0.83#1e2225",
     "paint": "enamel-new",
     "seam": "matte-black",
     "plastic": "plastic-smooth",

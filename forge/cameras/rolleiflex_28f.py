@@ -25,7 +25,7 @@ ZONES = {
     "black": "satin-black",
     "gloss": "enamel-new",
     "crackle": "plastic#141415",
-    "skin": "pebbled",
+    "skin": "pebbled@1.3*0.45#2a292d",
     "dark": "matte-black",
     "void": "void",
     "worn": "enamel",

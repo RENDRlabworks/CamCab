@@ -607,7 +607,8 @@ def _bake(pool, zones, parts, shiny, size, rays, extra):
         # Smooth bright metal shows every error. Where something stands in its light, look again, harder
         plain = _place(uv, F, np.repeat(np.array(shiny, float)[Z][:, None], 3, 1), N, size)[0][..., 0] > 0.5
         again = plain & (field[..., 3] > 0.03) & (field[..., 3] < 0.96)
-        field[again, :5] = (field[again, :5] * rays + look(_sky, again, extra)[:, :5] * extra) / (rays + extra)
+        if again.any():
+            field[again, :5] = (field[again, :5] * rays + look(_sky, again, extra)[:, :5] * extra) / (rays + extra)
     field[live, :3] /= np.maximum(np.linalg.norm(field[live, :3], axis=1, keepdims=True), 1e-9)
     # What lies buried in another part is dark, and must not leak into what shows beside it
     open_ = np.where(buried, 0, mask).astype(np.uint8)
@@ -746,19 +747,31 @@ def write(path, baked: dict, meta: dict, quality=82, exact=96):
     direction = half[..., :3] / np.maximum(np.linalg.norm(half[..., :3], axis=2, keepdims=True), 1e-9) * 0.5 + 0.5
     shade = _webp(np.concatenate([field[..., 3], field[..., 5], field[..., 4]]), quality)
     bent = _webp(np.concatenate([direction[..., k] for k in range(3)]), exact)
-    head = json.dumps(
-        {
-            **meta,
-            "low": [round(float(x), 4) for x in low],
-            "high": [round(float(x), 4) for x in high],
-            "vertices": len(v),
-            "triangles": len(f),
-            "size": size,
-            "parts": [len(body), len(shade), len(bent)],
-        },
-        separators=(",", ":"),
-    ).encode()
+    shape = {
+        "low": [round(float(x), 4) for x in low],
+        "high": [round(float(x), 4) for x in high],
+        "vertices": len(v),
+        "triangles": len(f),
+        "size": size,
+        "parts": [len(body), len(shade), len(bent)],
+    }
+    _save(path, {**meta, **shape}, body + shade + bent)
+    return dict(vertices=len(v), triangles=len(f), geometry=len(body), shade=len(shade), bent=len(bent))
+
+
+def _save(path, head: dict, rest: bytes):
+    head = json.dumps(head, separators=(",", ":")).encode()
     head += b" " * (-len(head) % 4)
     with open(path, "wb") as out:
-        out.write(struct.pack("<4sI", b"CAM1", len(head)) + head + body + shade + bent)
-    return dict(vertices=len(v), triangles=len(f), geometry=len(body), shade=len(shade), bent=len(bent))
+        out.write(struct.pack("<4sI", b"CAM1", len(head)) + head + rest)
+
+
+def repaint(path, meta: dict):
+    """Gives a finished file new surfaces, glass and finishes. Its shape and its light stay as they are."""
+    with open(path, "rb") as file:
+        data = file.read()
+    size = struct.unpack("<I", data[4:8])[0]
+    head = json.loads(data[8 : 8 + size])
+    if head["zones"] != meta["zones"]:
+        raise ValueError(f"{path.name} has other zones than its camera file: build it anew")
+    _save(path, {**head, **meta}, data[8 + size :])

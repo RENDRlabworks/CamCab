@@ -3,6 +3,7 @@ Builds camera models for the app.
 
     python build.py leica-m3            both versions, finished quality
     python build.py leica-m3 --draft    the lifted version only, quick and rough
+    python build.py leica-m3 --paint    new colours, coverings and lens coatings on the shape it has, in seconds
     python build.py                     everything
 """
 
@@ -11,7 +12,7 @@ import pathlib
 import sys
 import time
 
-from bake import bake, write
+from bake import bake, repaint, write
 from kit import HERE, Model
 
 OUT = HERE.parent / "public" / "models"
@@ -53,7 +54,7 @@ def finishes(module) -> dict[str, dict[str, str]]:
     return {name: {z: s for z, s in changes.items() if zones[z] != s} for name, changes in out.items()}
 
 
-def build(name: str, draft=False, out=OUT):
+def build(name: str, draft=False, paint=False, out=OUT):
     module = importlib.import_module(f"cameras.{name.replace('-', '_')}")
     out.mkdir(parents=True, exist_ok=True)
     for detail in ["hero"] if draft else ["hero", "shelf"]:
@@ -63,12 +64,7 @@ def build(name: str, draft=False, out=OUT):
         if len(model.zones) > ZONES or len(model.glass) > GLASSES:
             raise ValueError(f"{name} has {len(model.zones)} zones and {len(model.glass)} glasses, the app takes {ZONES} and {GLASSES}")
         solid = time.time() - start
-        if draft:
-            baked = bake(model, 512, 24)
-        elif detail == "hero":
-            baked = bake(model, 1024, 96, extra=384, longest=8)
-        else:
-            baked = bake(model, 256, 96, longest=30)
+        path = out / f"{name}.{detail}.cam"
         meta = dict(
             id=name,
             zones=list(model.zones),
@@ -80,7 +76,16 @@ def build(name: str, draft=False, out=OUT):
             factory=getattr(module, "FACTORY", "chrome"),
             finishes=finishes(module),
         )
-        path = out / f"{name}.{detail}.cam"
+        if paint:
+            repaint(path, meta)
+            print(f"{path.name:28} painted", flush=True)
+            continue
+        if draft:
+            baked = bake(model, 512, 24)
+        elif detail == "hero":
+            baked = bake(model, 1024, 96, extra=384, longest=8)
+        else:
+            baked = bake(model, 256, 96, longest=30)
         # On the shelf a camera is a finger wide and many load at once, so its pictures can be coarser
         info = write(path, baked, meta) if detail == "hero" else write(path, baked, meta, quality=72, exact=84)
         print(f"{path.name:28} {info['triangles']:7,} triangles  {path.stat().st_size / 1024:6.0f} kB  shape {solid:.1f} s, light {time.time() - start - solid:.1f} s", flush=True)
@@ -91,4 +96,4 @@ if __name__ == "__main__":
     if not names:
         names = sorted(p.stem.replace("_", "-") for p in (HERE / "cameras").glob("*.py") if p.stem != "__init__")
     for one in names:
-        build(one, draft="--draft" in sys.argv)
+        build(one, draft="--draft" in sys.argv, paint="--paint" in sys.argv)

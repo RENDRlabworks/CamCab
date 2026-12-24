@@ -15,7 +15,7 @@ ZONES = {
     "foot": "black-chrome",
     "control": "black-chrome#3f3f41",
     "tip": "plastic-smooth",
-    "skin": "creased@0.65*1.1#212123",
+    "skin": "creased#1f1d23",
     # Smooth field in the covering that carries the country
     "field": "matte-black#141416",
     "door": "satin-black",

@@ -55,6 +55,10 @@ interface Recipe {
   holes?: number;
   /** Open pores in the middle of the pads, how dark. */
   pores?: number;
+  /** Shallow round dents in the middle of the pads, how deep as a share of the full height. */
+  dents?: number;
+  /** Every other row lies half a pad further, like bricks. Needs an even number of rows. */
+  bricks?: boolean;
   /** How dark low places are, 1 if left out. */
   dark?: number;
   /** Extra darkness right in the fold. */
@@ -67,21 +71,21 @@ interface Recipe {
 
 const RECIPES: Record<Grain, Recipe> = {
   // Leitz vulcanite: rough pads in loose rows with deep folds between them
-  shark: { cells: [22, 23], jitter: 0.66, warp: 0.5, sharp: 3.6, fold: 0.62, swell: 0.5, merge: 0.3, lying: 0, broken: 0.35, wrinkle: 0.34, relief: 0.24, soft: 2, holes: 0.4, dark: 1.3 },
-  // Swollen round pebbles, as on the twin lens reflexes
-  pebble: { cells: [28, 30], jitter: 0.85, warp: 0.5, sharp: 4.4, fold: 0.5, swell: 0.42, merge: 0.5, lying: 0.1, broken: 0.45, wrinkle: 0.28, relief: 0.34, soft: 1.9, holes: 0.6, dark: 1.4 },
+  shark: { cells: [22, 23], jitter: 0.66, warp: 0.5, sharp: 3.6, fold: 0.62, swell: 0.5, merge: 0.3, lying: 0, broken: 0.35, wrinkle: 0.12, relief: 0.24, soft: 2, holes: 0.4, dark: 1.3 },
+  // Swollen upright pebbles, as on the twin lens reflexes
+  pebble: { cells: [36, 26], jitter: 0.85, warp: 0.82, sharp: 3.8, fold: 0.27, swell: 0.7, merge: 0.31, lying: 0, broken: 0.15, wrinkle: 0.07, relief: 0.28, soft: 1.5, holes: 0.6, line: 0.07, pores: 0.2, dark: 1.7 },
   // Real leather: flat, irregular islands in a net of thin dark creases
-  hide: { cells: [22, 26], jitter: 0.95, warp: 0.95, sharp: 5.5, fold: 0.95, swell: 0.12, merge: 0.55, lying: 0.15, broken: 0.35, wrinkle: 0.16, relief: 0.2, soft: 1.8, holes: 0.5, dark: 1.3 },
+  hide: { cells: [22, 26], jitter: 0.95, warp: 0.95, sharp: 5.5, fold: 0.95, swell: 0.12, merge: 0.55, lying: 0.15, broken: 0.35, wrinkle: 0.05, relief: 0.2, soft: 1.8, holes: 0.5, dark: 1.3 },
   // Moulded leatherette of Japanese SLRs: small pads close together
-  fine: { cells: [30, 32], jitter: 0.92, warp: 0.55, sharp: 4.4, fold: 0.6, swell: 0.34, merge: 0.45, lying: 0.1, broken: 0.4, wrinkle: 0.16, relief: 0.36, soft: 2, holes: 0.7, dark: 1.5 },
-  // Older leatherette: nearly flat, with an open pore in most pads
-  dimple: { cells: [24, 30], jitter: 0.8, warp: 0.5, sharp: 3, fold: 0.12, swell: 0, merge: 0.6, lying: 0, broken: 0.6, wrinkle: 0.14, relief: 0.34, soft: 2, holes: 0, pores: 1.1, dark: 1.6 },
+  fine: { cells: [24, 28], jitter: 0.8, warp: 0.45, sharp: 2.5, fold: 0.6, swell: 0.46, merge: 0.5, lying: 0.2, broken: 0.32, wrinkle: 0.06, relief: 0.22, soft: 2, holes: 0.45, line: 0.07, pores: 0.17, dark: 1.4 },
+  // Smooth leatherette with small round dents in staggered rows
+  dimple: { cells: [26, 26], jitter: 0.52, warp: 0.45, sharp: 3, fold: 0, swell: 0, merge: 0, lying: 0, broken: 0, wrinkle: 0.04, relief: 0.3, soft: 1.9, dents: 0.9, bricks: true, dark: 0.9 },
   // Rough leatherette: a loose grid of lumps between upright furrows
-  bark: { cells: [24, 25], jitter: 0.4, warp: 1.1, sharp: 3, fold: 0.4, swell: 0.42, merge: 0.5, lying: -0.3, broken: 0.5, wrinkle: 0.45, relief: 0.4, soft: 1.9, holes: 0.5, dark: 1.6 },
+  bark: { cells: [24, 31], jitter: 0.48, warp: 0.77, sharp: 2.7, fold: 0.73, swell: 0.58, merge: 0.59, lying: -0.23, broken: 0.32, wrinkle: 0.07, relief: 0.15, soft: 1.85, holes: 0.16, line: 0.04, pores: 0.11, dark: 1.25 },
   // Soft leather of later cameras: low, stretched pads that catch the light on their upper edge
-  crease: { cells: [16, 27], jitter: 0.95, warp: 0.95, sharp: 3, fold: 0.34, swell: 0.55, merge: 0.65, lying: 0, broken: 0.65, wrinkle: 0.24, relief: 0.28, soft: 2.3, holes: 0.2, dark: 1.5 },
+  crease: { cells: [18, 32], jitter: 0.95, warp: 0.8, sharp: 2.4, fold: 0.85, swell: 0.28, merge: 0.6, lying: 0, broken: 0.5, wrinkle: 0.04, relief: 0.15, soft: 2.6, holes: 0.35, line: 0.12, dark: 0.85 },
   // Small upright pads side by side
-  stroke: { cells: [50, 26], jitter: 0.85, warp: 0.6, sharp: 3.4, fold: 0.45, swell: 0.36, merge: 0.45, lying: -0.3, broken: 0.4, wrinkle: 0.24, relief: 0.36, soft: 1.8, holes: 0.3 },
+  stroke: { cells: [50, 26], jitter: 0.85, warp: 0.6, sharp: 3.4, fold: 0.45, swell: 0.36, merge: 0.45, lying: -0.3, broken: 0.4, wrinkle: 0.07, relief: 0.36, soft: 1.8, holes: 0.3 },
   weave: { cells: [12, 11], jitter: 0, warp: 0, sharp: 1, fold: 0, swell: 0, merge: 0, lying: 0, broken: 0, wrinkle: 0, relief: 0.5, soft: 1.5, cloth: true },
   // Texture of a moulded plastic shell
   cast: { cells: [84, 84], jitter: 1, warp: 0.5, sharp: 3, fold: 0, swell: 0.7, merge: 0.2, lying: 0, broken: 0, wrinkle: 0.3, relief: 0.2, soft: 1 },
@@ -99,7 +103,7 @@ const heightShader = /* glsl */ `${COMMON}
 in vec2 vUv;
 out vec4 outColor;
 uniform vec2 uCells;
-uniform float uJitter, uWarp, uSharp, uFold, uSwell, uMerge, uLying, uBroken, uWrinkle, uSeed, uHoles, uPores, uDark, uLine, uPits, uCloth;
+uniform float uJitter, uWarp, uSharp, uFold, uSwell, uMerge, uLying, uBroken, uWrinkle, uSeed, uHoles, uPores, uDents, uBricks, uDark, uLine, uPits, uCloth;
 
 uint mixBits(uint h) {
   h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
@@ -134,6 +138,7 @@ vec4 pads(vec2 p, ivec2 period) {
   for (int k = 0; k < 16; k++) {
     ivec2 g = ivec2(k % 4 - 1, k / 4 - 1);
     vec2 c = vec2(g) + 0.5 + (rnd(i + g, period, 1) - 0.5) * uJitter;
+    c.x += uBricks * (float((i.y + g.y) & 1) - 0.5) * 0.5;
     float r = length(c - f);
     // Keep the five nearest, in order
     ivec2 own = ((i + g) % period + period) % period;
@@ -182,9 +187,10 @@ void main() {
   float hole = uHoles * smoothstep(0.3, 0.95, pad.w) * smoothstep(0.35, 0.6, noise(p * 1.0, period, 24));
   float fold = pad.x * there;
   float pore = smoothstep(0.32, 0.12, middle);
-  float h = 0.86 - uFold * fold - uSwell * pad.y * mix(0.6, 1.0, there) + 0.14 * (pad.z - 0.5) + uWrinkle * (ripple - 0.5) - 0.7 * hole - 0.3 * uPores * pore;
+  float dent = smoothstep(0.42, 0.04, middle);
+  float h = 0.86 - uDents * dent - uFold * fold - uSwell * pad.y * mix(0.6, 1.0, there) + 0.14 * (pad.z - 0.5) + uWrinkle * (ripple - 0.5) - 0.7 * hole - 0.3 * uPores * pore;
   // The deeper, the less light gets there
-  float shade = min(0.42 * uDark * smoothstep(0.4, -0.6, h) + uLine * fold + uPores * pore, 0.9);
+  float shade = min(0.42 * uDark * smoothstep(0.4, -0.6, h) + uLine * fold + uPores * pore + 0.4 * uDents * dent, 0.9);
   float slow = noise(vUv * 5.0, ivec2(5), 31) * 0.5 + noise(vUv * 11.0, ivec2(11), 32) * 0.3 + noise(vUv * 27.0, ivec2(27), 33) * 0.2;
   if (uPits > 0.0) {
     // Specks gather in loose clouds
@@ -263,7 +269,7 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
       depthWrite: false,
       uniforms: Object.fromEntries(Object.entries(uniforms).map(([name, value]) => [name, { value }])),
     });
-  const first = draw(heightShader, { uCells: new Vector2(), uJitter: 0, uWarp: 0, uSharp: 0, uFold: 0, uSwell: 0, uMerge: 0, uLying: 0, uBroken: 0, uWrinkle: 0, uSeed: 0, uHoles: 0, uPores: 0, uDark: 1, uLine: 0, uPits: 0, uCloth: 0 });
+  const first = draw(heightShader, { uCells: new Vector2(), uJitter: 0, uWarp: 0, uSharp: 0, uFold: 0, uSwell: 0, uMerge: 0, uLying: 0, uBroken: 0, uWrinkle: 0, uSeed: 0, uHoles: 0, uPores: 0, uDents: 0, uBricks: 0, uDark: 1, uLine: 0, uPits: 0, uCloth: 0 });
   const second = draw(slopeShader, { uHeight: height.texture, uScale: new Vector2(), uSoft: 1 });
   const quad = new Mesh(new PlaneGeometry(2, 2), first);
   quad.frustumCulled = false;
@@ -283,6 +289,8 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
     a.uBroken.value = r.broken;
     a.uHoles.value = r.holes ?? 0;
     a.uPores.value = r.pores ?? 0;
+    a.uDents.value = r.dents ?? 0;
+    a.uBricks.value = r.bricks ? 1 : 0;
     a.uDark.value = r.dark ?? 1;
     a.uLine.value = r.line ?? 0;
     a.uWrinkle.value = r.wrinkle;

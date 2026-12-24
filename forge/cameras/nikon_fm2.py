@@ -16,7 +16,7 @@ ZONES = {
     "door": "satin-black",
     "satin": "satin-black",
     "dial": "matte-black",
-    "skin": "leatherette",
+    "skin": "leatherette#151b1c",
     "bright": "chrome-bright",
     "turned": "chrome-turned",
     "steel": "steel#c6c4bf",

@@ -19,7 +19,7 @@ ZONES = {
     "case": "matte-black#08080a",
     "crinkle": "plastic*1.8",
     "hide": "pebbled@0.75*1.4#232427",
-    "skin": "pebbled@0.95*1.7#232427",
+    "skin": "pebbled#2e2d31",
     "barrel": "satin-black#16161b",
     "knob": "plastic-smooth",
     "matte": "matte-black",

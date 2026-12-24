@@ -15,7 +15,7 @@ ZONES = {
     "turned": "chrome-turned",
     "sheet": "chrome-clean",
     "cast": "satin-black",
-    "skin": "bark*0.6#222628",
+    "skin": "bark#1e2123",
     "black": "matte-black",
     "knob": "satin-black",
     "gloss": "enamel-new",

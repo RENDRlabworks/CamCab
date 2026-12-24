@@ -10,6 +10,7 @@ Each camera is one Python file in `cameras/`, written from measurements of photo
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python build.py leica-m3 --draft   # lifted version only, rougher light, under a minute
 .venv/bin/python build.py leica-m3           # both versions, a few minutes
+.venv/bin/python build.py leica-m3 --paint   # new colours and materials only, keeps the shape and its light, seconds
 python3 index.py                             # lists the finished models for the app
 ```
 

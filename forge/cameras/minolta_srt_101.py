@@ -21,7 +21,7 @@ ZONES = {
     "side": "gunmetal",
     "cast": "satin-black",
     "gloss": "enamel-new",
-    "skin": "creased@0.7#2c2e30",
+    "skin": "creased@1.06#2c2e30",
     "black": "matte-black",
     "plastic": "plastic-smooth",
     "face": "matte-black#1c1c1e",

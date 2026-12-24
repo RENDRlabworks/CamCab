@@ -11,8 +11,23 @@
       88.4,
       62.5
     ],
-    "shelf": "c5766eaf",
-    "hero": "ee214882"
+    "shelf": "c7fcd0ec",
+    "hero": "66f7ac72"
+  },
+  "canonet-ql17": {
+    "factory": "chrome",
+    "low": [
+      -67.6,
+      -1.0,
+      -20.3
+    ],
+    "high": [
+      67.6,
+      81.6,
+      44.8
+    ],
+    "shelf": "c1d51a63",
+    "hero": "afa00dba"
   },
   "contax-t2": {
     "factory": "chrome",
@@ -56,8 +71,83 @@
       80.6,
       58.6
     ],
-    "shelf": "d1239f62",
-    "hero": "eeab6cda"
+    "shelf": "5edf4766",
+    "hero": "da6518f2"
+  },
+  "mamiya-c330": {
+    "factory": "black",
+    "low": [
+      -61.7,
+      -0.0,
+      -52.7
+    ],
+    "high": [
+      61.7,
+      172.2,
+      62.0
+    ],
+    "shelf": "b69f90c2",
+    "hero": "c171544b"
+  },
+  "minolta-autocord": {
+    "factory": "two-tone",
+    "low": [
+      -50.6,
+      -0.1,
+      -37.4
+    ],
+    "high": [
+      47.6,
+      145.7,
+      64.6
+    ],
+    "shelf": "513a81e9",
+    "hero": "b9da2848"
+  },
+  "minolta-srt-101": {
+    "factory": "chrome",
+    "low": [
+      -77.7,
+      -0.9,
+      -23.2
+    ],
+    "high": [
+      78.1,
+      96.3,
+      69.2
+    ],
+    "shelf": "8d8050f4",
+    "hero": "ab9db5b9"
+  },
+  "nikkor-50-14": {
+    "factory": "two-tone",
+    "low": [
+      -33.4,
+      0.0,
+      -33.4
+    ],
+    "high": [
+      33.3,
+      54.5,
+      36.6
+    ],
+    "shelf": "ed09cb4d",
+    "hero": "87b5e9d5"
+  },
+  "nikon-f": {
+    "factory": "black",
+    "low": [
+      -79.5,
+      -0.0,
+      -22.3
+    ],
+    "high": [
+      79.5,
+      98.1,
+      83.0
+    ],
+    "shelf": "3aaafe3b",
+    "hero": "f37daefd"
   },
   "nikon-fm2": {
     "factory": "chrome",
@@ -71,8 +161,8 @@
       90.8,
       74.2
     ],
-    "shelf": "b3fc7929",
-    "hero": "a83bb44f"
+    "shelf": "34e966b0",
+    "hero": "6073484d"
   },
   "olympus-om1": {
     "factory": "chrome",
@@ -86,8 +176,23 @@
       82.6,
       67.2
     ],
-    "shelf": "39fc0b22",
-    "hero": "f14096e1"
+    "shelf": "1f976727",
+    "hero": "a76b523a"
+  },
+  "olympus-trip-35": {
+    "factory": "chrome",
+    "low": [
+      -62.2,
+      -0.4,
+      -17.4
+    ],
+    "high": [
+      62.2,
+      73.7,
+      42.1
+    ],
+    "shelf": "bc9b6bdf",
+    "hero": "85bcfbd9"
   },
   "pentax-k1000": {
     "factory": "chrome",
@@ -101,8 +206,8 @@
       92.5,
       63.0
     ],
-    "shelf": "e00a221d",
-    "hero": "eb77792f"
+    "shelf": "5865473f",
+    "hero": "19c658f0"
   },
   "rolleiflex-28f": {
     "factory": "two-tone",
@@ -116,8 +221,23 @@
       150.6,
       71.3
     ],
-    "shelf": "d53687b1",
-    "hero": "bbac8d6d"
+    "shelf": "61c9c03e",
+    "hero": "f8c48977"
+  },
+  "summicron-50": {
+    "factory": "chrome",
+    "low": [
+      -25.5,
+      0.1,
+      -25.5
+    ],
+    "high": [
+      25.5,
+      50.0,
+      25.5
+    ],
+    "shelf": "16eb6605",
+    "hero": "a1a58291"
   },
   "yashica-mat-124g": {
     "factory": "black",
@@ -131,7 +251,22 @@
       147.9,
       66.8
     ],
-    "shelf": "95affd00",
-    "hero": "16d9a071"
+    "shelf": "8374c7bb",
+    "hero": "374a7a75"
+  },
+  "yashica-t4": {
+    "factory": "black",
+    "low": [
+      -60.9,
+      -0.0,
+      -18.4
+    ],
+    "high": [
+      57.6,
+      64.8,
+      18.9
+    ],
+    "shelf": "0adee15a",
+    "hero": "fd0a365e"
   }
 }

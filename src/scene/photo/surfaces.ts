@@ -50,6 +50,8 @@ export const SURFACES = {
   // Black finishes
   /** Black lacquer over brass, worn on the edges. */
   enamel: { colour: "#08080a", rough: 0.5, coat: 1, coatRough: 0.15, wear: 0.5 },
+  /** Deep black lacquer of the sixties, which shines less than later paint. The ground below it gives nothing back. */
+  "enamel-deep": { colour: "#0a0a0b", rough: 0.5, metal: 1, coat: 0.52, coatRough: 0.12 },
   /** Black lacquer in new condition. */
   "enamel-new": { colour: "#08080a", rough: 0.5, coat: 1, coatRough: 0.2},
   /** Baked satin paint, on doors and hinges. */
@@ -69,23 +71,23 @@ export const SURFACES = {
 
   // Coverings
   /** Leica: hard rubber with swollen pebbles. */
-  vulcanite: { colour: "#101215", rough: 0.4, grain: "shark", tile: 34, bump: 0.95 },
+  vulcanite: { colour: "#101215", rough: 0.34, grain: "shark", tile: 34, bump: 0.95 },
   /** Swollen pebbles, as on the twin lens reflexes. */
-  pebbled: { colour: "#121316", rough: 0.46, grain: "pebble", tile: 35, bump: 1.1 },
+  pebbled: { colour: "#121316", rough: 0.38, grain: "pebble", tile: 36, bump: 1 },
   /** Real leather with a net of fine creases. */
-  leather: { colour: "#111214", rough: 0.5, grain: "hide", tile: 28, bump: 1 },
+  leather: { colour: "#111214", rough: 0.33, grain: "hide", tile: 28, bump: 1 },
   /** Moulded leatherette, small and even. */
-  leatherette: { colour: "#111214", rough: 0.5, grain: "fine", tile: 26, bump: 1 },
+  leatherette: { colour: "#111214", rough: 0.335, grain: "fine", tile: 21, bump: 1 },
   /** Older leatherette, smooth with open pores. */
-  dimpled: { colour: "#111214", rough: 0.4, grain: "dimple", tile: 24, bump: 1 },
+  dimpled: { colour: "#060607", rough: 0.27, metal: 0.22, grain: "dimple", tile: 24, bump: 1 },
   /** Rough leatherette with upright furrows, as on Pentax. */
-  bark: { colour: "#121416", rough: 0.5, grain: "bark", tile: 28, bump: 1.1 },
+  bark: { colour: "#121416", rough: 0.34, grain: "bark", tile: 25, bump: 1.1 },
   /** Flat covering with thin creases both ways, as on later Leicas and the Minolta SR-T. */
-  creased: { colour: "#131417", rough: 0.5, grain: "crease", tile: 41, bump: 1.1 },
+  creased: { colour: "#131417", rough: 0.3, grain: "crease", tile: 27, bump: 1.1 },
   /** Fine upright strokes, nearly smooth from a distance. */
-  stroked: { colour: "#131417", rough: 0.5, grain: "stroke", tile: 21, bump: 1 },
+  stroked: { colour: "#131417", rough: 0.34, grain: "stroke", tile: 21, bump: 1 },
   /** Cloth pattern with rows of small pyramids, as on the Olympus Trip. */
-  woven: { colour: "#2f2f33", rough: 0.48, grain: "weave", tile: 22.2, bump: 1.1 },
+  woven: { colour: "#2f2f33", rough: 0.36, grain: "weave", tile: 22.2, bump: 1.1 },
 
   // Glass
   glass: { colour: "#050507", rough: 0.03, coat: 1, coatRough: 0.02, kind: "glass" },

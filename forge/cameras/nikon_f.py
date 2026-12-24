@@ -11,10 +11,10 @@ from kit import *
 from parts import *
 
 ZONES = LENS_ZONES | {
-    "paint": "enamel-new",
-    "front": "enamel-new",
-    "bottom": "enamel-new",
-    "door": "satin-black",
+    "paint": "enamel-deep",
+    "front": "enamel-deep",
+    "bottom": "enamel-deep",
+    "door": "enamel-deep",
     "knob": "enamel-new",
     "dial": "matte-black",
     "skin": "dimpled",
