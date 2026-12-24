@@ -11,21 +11,21 @@ from parts import *
 
 ZONES = {
     "chrome": "chrome",
-    "bright": "chrome-bright",
-    "turned": "chrome-turned",
-    "sheet": "chrome-clean",
-    "cast": "satin-black",
-    "skin": "bark#1e2123",
+    "bright": "chrome-bright#bdbdbf",
+    "turned": "chrome-turned#d3d4d7",
+    "sheet": "chrome-clean#e6e9f0",
+    "cast": "satin-black~0.73#0d1214",
+    "skin": "corded@0.8#202627",
     "black": "matte-black",
-    "knob": "satin-black",
+    "knob": "satin-black#202225",
     "gloss": "enamel-new",
     "plastic": "plastic-smooth",
     "void": "void",
-    "barrel": "anodised",
-    "grip": "rubber",
+    "barrel": "anodised#1c2321",
+    "grip": "rubber#202322",
     "rim": "chrome-bright",
     "nickel": "nickel",
-    "inner": "lens-black",
+    "inner": "lens-black#2f3031",
     "nameplate": "plastic-smooth",
     "bead": "enamel-white#d8cf86",
     "contact": "enamel-white#bfb3a2",
@@ -169,77 +169,11 @@ def shell(m):
         m.add(strip - hole - hinge, "cast")
     if m.hero:
         m.add(plan(outline(1.0, 1.8), STRIP - 0.1, COVER + 0.1) - hole - hinge - latch, "black")
-        covering(m)
-    else:
-        m.add(plan(outline(0.22), STRIP + 0.08, COVER - 0.08) - hole - hinge - latch, "skin")
+    m.add(plan(outline(0.22), STRIP + 0.08, COVER - 0.08) - hole - hinge - latch, "skin")
     m.mesh(place(tube([(-69.5, 5.1, -3.4), (-69.5, 58.6, -3.4)], 1.0, 12, closed=False)), "cast", shade="point")
     m.turn([(1.0, 0), (0, 0.4)], "cast", at=(-69.5, 58.5, -3.4), axis="y", bevel=0)
     bar = block(67.5, 69.75, BASE + 0.4, PLATE - 0.4, -4.8, -2.6)
     m.add(soft(bar, bar.edges(), 0.35), "cast")
-
-
-def covering(m):
-    """The covering: a loose weave of upright cords, about two millimetres wide, crossed by shallower furrows."""
-    dice = np.random.default_rng(7)
-    edge = outline(0.22).exterior
-    around_ = np.array(shapely.segmentize(edge, 0.25).coords)[:-1]
-    if sg.LinearRing(around_).is_ccw:
-        around_ = around_[::-1]
-    low, high = STRIP + 0.06, COVER - 0.06
-
-    def run(start, end):
-        """The outline from start to end, clockwise as seen in (x, z)."""
-        i, j = (int(np.argmin(np.linalg.norm(around_ - np.array(p), axis=1))) for p in (start, end))
-        return around_[np.arange(i, j if j > i else j + len(around_)) % len(around_)]
-
-    for line in (run((-69.7, -2.1), (AX - 23.5, FRONT)), run((AX + 23.5, FRONT), (69.7, -2.5)), run((69.7, -4.9), (-69.7, -4.7))):
-        length = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
-        ahead = np.gradient(line, axis=0)
-        ahead /= np.linalg.norm(ahead, axis=1, keepdims=True)
-        cords = max(int(round(length[-1] / 2.03)), 1)
-        rows = int(round((high - low) / 2.25))
-        # Furrows between the cords wander a little, so do the rows
-        bound = np.linspace(0, length[-1], cords + 1)
-        height = np.linspace(low, high, rows + 1)
-        level = np.sort(np.concatenate([[low], (height[1:-1, None] + [-0.2, 0.2]).ravel(), [high]]))
-        steps = np.cumsum(dice.normal(0, 0.10, (len(level), cords + 1)), axis=0)
-        steps -= np.linspace(0, 1, len(level))[:, None] * steps[-1]
-        sway = np.clip(steps, -0.32, 0.32)
-        sway[:, [0, -1]] = 0
-        bob = np.repeat(dice.normal(0, 0.24, (rows + 1, cords)), 2, axis=0)[1:-1]
-        bob[[0, -1]] = 0
-        s, v, sink, side, rise = [], [], [], [], []
-        tilt = np.radians(19) * dice.uniform(0.6, 1.25, (len(level), cords))
-        lean = np.radians(15) * np.repeat(dice.uniform(0.1, 1.5, (rows + 1, cords)), 2, axis=0)[1:-1]
-        lean *= np.where(np.arange(len(level)) % 2 == 0, -1, 1)[:, None]  # lower edge of a pad looks down, upper edge up
-        lean[[0, -1]] = 0
-        for c in range(cords):
-            left, right = bound[c] + sway[:, c], bound[c + 1] + sway[:, c + 1]
-            for at, deep, turn in ((left, 0.44, 0.0), (left + 0.4, 0.0, -1.0), (right - 0.4, 0.0, 1.0)):
-                s.append(at)
-                v.append(level + bob[:, c])
-                sink.append(np.full(len(level), deep))
-                side.append(tilt[:, c] * turn)
-                rise.append(lean[:, c])
-        s.append(np.full(len(level), length[-1])), v.append(level), sink.append(np.zeros(len(level))), side.append(np.zeros(len(level))), rise.append(np.zeros(len(level)))
-        s, v, sink, side, rise = (np.array(q) for q in (s, v, sink, side, rise))
-        x, z = np.interp(s, length, line[:, 0]), np.interp(s, length, line[:, 1])
-        tx, tz = np.interp(s, length, ahead[:, 0]), np.interp(s, length, ahead[:, 1])
-        size = np.hypot(tx, tz)
-        tx, tz = tx / size, tz / size
-        nx, nz = -tz, tx  # outwards, as the line runs clockwise from the left end over the front
-        p = np.stack([x - nx * sink, v, z - nz * sink], -1)
-        n = np.stack([nx + tx * np.tan(side), np.tan(rise), nz + tz * np.tan(side)], -1)
-        n /= np.linalg.norm(n, axis=-1, keepdims=True)
-        a, b = p.shape[:2]
-        k = np.arange(a * b).reshape(a, b)
-        quads = np.stack([k[:-1, :-1], k[1:, :-1], k[1:, 1:], k[:-1, 1:]], -1).reshape(-1, 4)
-        faces = np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]])
-        points, normals = p.reshape(-1, 3), n.reshape(-1, 3)
-        face = np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]])
-        wrong = np.einsum("ij,ij->i", face, normals[faces].mean(1)) < 0
-        faces[wrong] = faces[wrong][:, [0, 2, 1]]
-        m.mesh((points, normals, faces), "skin", shade="point")
 
 
 # -- Top plate with the housing of the prism --------------------------------

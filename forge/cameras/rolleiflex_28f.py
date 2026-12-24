@@ -19,27 +19,29 @@ GLYPHS.setdefault("&", (0.6, [[(0.6, 0), (0.13, 0.62), ("arc", 0.27, 0.79, 0.17,
 # Names of the maker and of the model live in zones of their own, so the app can hide them:
 # "inkmaker*" and "markmaker*" say who made it, "inkmodel*" and "markmodel*" which model it is.
 ZONES = {
-    "trim": "chrome",
-    "bright": "chrome-bright",
-    "turned": "chrome-turned",
-    "black": "satin-black",
-    "gloss": "enamel-new",
+    "trim": "chrome#c7c6cc",
+    "bright": "chrome-bright#d1d1da",
+    "turned": "chrome-turned#bfbec3",
+    "black": "satin-black#292530",
+    "gloss": "enamel-new~0.68#0f0b11",
     "crackle": "plastic#141415",
-    "skin": "pebbled@1.3*0.45#2a292d",
-    "dark": "matte-black",
+    "skin": "pebbled@1.3*0.62#322f34",
+    "dark": "matte-black#29272c",
     "void": "void",
-    "worn": "enamel",
-    "plate": "leatherette#131314",
+    "worn": "enamel-new",
+    "bare": "aluminium#c4a99f",
+    "barebrass": "aluminium#b98e62",
+    "plate": "leatherette#423f44",
     "cells": "cell#465064",
-    "deck": "chrome-clean",
+    "deck": "chrome-clean#dddce3",
     "steel": "steel",
     "funnel": "lens-black",
     "gold": "brass",
-    "clear": "cell#c3c5c6",
+    "clear": "cell#a19ea4",
     "smoke": "cell#55534c",
     "white": "enamel-white",
-    "paper": "ink-white",
-    "table": "ink-black",
+    "paper": "ink-white#e4e2e8",
+    "table": "ink-black#424044",
     "ink": "ink-white",
     "inktop": "ink-white",
     "inkdark": "ink-black",
@@ -68,8 +70,8 @@ ROLES = {
 }
 
 SIDE = 39.05  # half the width of the body
-FRONT, BACK = 37.2, -35.3
-FLOOR, DECK = 2.6, 123.1  # underside of the back, top of the body
+FRONT, BACK = 37.2, -36.5
+FLOOR, DECK = 1.6, 123.1  # underside of the back, top of the body
 BOARD = 52.2  # leather of the front standard
 VIEW, TAKE = (0.0, 96.03), (0.0, 49.13)
 NAME = 46.6  # front of the housing that carries the name
@@ -158,6 +160,32 @@ def spin(m, profile, zone, at=(0, 0, 0), axis="z", ease=0.12, **options):
     m.turn(eased(profile, ease) if m.hero else profile, zone, at=at, axis=axis, bevel=0, smooth=50, **options)
 
 
+def scuffed(m, profile, at, seed, zone="bare", axis="-x", ragged=0.45):
+    """Bare metal on the rim of a turned part. It follows the profile from the crisp end to a ragged one, where paint is left."""
+    p = np.array(profile, float)
+    count, steps = (300, 7) if m.hero else (32, 1)
+    a = np.linspace(0, 2 * np.pi, count + 1)
+    random = np.random.default_rng(seed)
+    waves = sum(random.uniform(0.5, 1.0) / k**0.55 * np.sin(k * a + random.uniform(0, 6.28)) for k in (1, 2, 3, 5, 8, 13, 21, 34, 47))
+    reach = 1 - ragged * np.clip(0.5 + 0.32 * waves, 0, 1)
+    long = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
+    along = np.clip(np.linspace(0, 1, steps + 1)[None, :] * reach[:, None], 0.0, 1.0) * long[-1]
+    r, z = (np.interp(along, long, p[:, k]) for k in range(2))
+    dr, dz = (np.interp(along + 0.12, long, p[:, k]) - np.interp(along - 0.12, long, p[:, k]) for k in range(2))
+    size = np.maximum(np.hypot(dr, dz), 1e-9)
+    nr, nz = -dz / size, dr / size
+    lift = 0.02
+    c, s = np.cos(a)[:, None], np.sin(a)[:, None]
+    v = np.stack([(r + nr * lift) * c, (r + nr * lift) * s, z + nz * lift], -1).reshape(-1, 3)
+    n = np.stack([nr * c, nr * s, nz], -1).reshape(-1, 3)
+    i = np.arange((count + 1) * (steps + 1)).reshape(count + 1, steps + 1)
+    f = np.concatenate([np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:]], -1).reshape(-1, 3), np.stack([i[:-1, :-1], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 3)])
+    q = v[f]
+    turned_round = (np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]) * n[f].mean(1)).sum(1) < 0
+    f[turned_round] = f[turned_round][:, ::-1]
+    m.mesh(place((v, n, f), at=at, axis=axis), zone, shade="point")
+
+
 def coarse(m, profile, keep):
     """The profile itself, or for the rack only those of its points."""
     return profile if m.hero else [profile[i] for i in keep]
@@ -217,19 +245,19 @@ def outer_edges(part, s, x):
 
 def shell(m):
     # What shows between the side plates and the back: black, with a slope along the upper rear edge
-    core = sg.Polygon([(BACK + 1.6, 5.0), (36.9, 5.0), (36.9, DECK - 0.1), (-31.2, DECK - 0.1), (BACK + 0.5, 119.4), (BACK + 0.5, 60)])
-    core = core.difference(sg.box(-40, 0, -28.9, 11.0).difference(sg.Point(-27.4, 11.0).buffer(6.0, 12)).intersection(sg.box(-40, 0, -27.4, 11.0)))
+    core = sg.Polygon([(-33.7, 5.0), (36.9, 5.0), (36.9, DECK - 0.1), (-31.2, DECK - 0.1), (-34.8, 119.4), (-34.8, 60)])
+    core = core.difference(sg.box(-40, 0, -23.8, 14.5).difference(sg.Point(-23.8, 14.5).buffer(9.6, 14)))
     m.add(sheet(rough(m, core), -1, 38.5, -38.5), "gloss")
-    front = face_on(rounding(sg.box(-38.15, FLOOR + 0.35, 38.15, DECK + 9), 1.8).intersection(sg.box(-50, 0, 50, DECK - 0.05)), 36.5, FRONT)
+    front = face_on(rounding(sg.box(-38.15, 2.95, 38.15, DECK + 9), 1.8).intersection(sg.box(-50, 0, 50, DECK - 0.05)), 36.5, FRONT)
     m.add(soft(front, [e for e in front.edges() if e.center().Z > FRONT - 0.01], 0.3) if m.hero else front, "crackle")
     # Side plates: a chrome rim around the leather
     for s in (-1, 1):
-        rim = sg.box(-28.8, 10.0, FRONT + 0.05, DECK + 0.1)
-        rim = rim.difference(sg.box(-29, 9, -22.3, 16.5).difference(sg.Point(-22.3, 16.5).buffer(6.5, 14)))
-        field = sg.box(-27.4, 11.2, 35.9, 121.8)
-        field = rounding(field, 0.8).difference(sg.box(-28, 11, -22.4, 16.2).difference(sg.Point(-22.4, 16.2).buffer(5.0, 12)))
+        rim = sg.box(-29.8, 10.0, FRONT + 0.05, DECK + 0.1)
+        rim = rim.difference(sg.box(-30, 9, -23.3, 16.5).difference(sg.Point(-23.3, 16.5).buffer(6.5, 14)))
+        field = sg.box(-28.45, 11.2, 35.9, 121.8)
+        field = rounding(field, 0.8).difference(sg.box(-29, 11, -23.4, 16.2).difference(sg.Point(-23.4, 16.2).buffer(5.05, 12)))
         if s < 0:  # the grip of the crank rests in this corner
-            corner = sg.Point(-18.7, 20.1).buffer(6.6, 14).union(sg.box(-28, 11, -16.4, 20.1)).union(sg.box(-28, 11, -22, 24.2))
+            corner = sg.Point(-18.7, 20.1).buffer(6.6, 14).union(sg.box(-29, 11, -16.4, 20.1)).union(sg.box(-29, 11, -22, 24.2))
             field = rounding(field.difference(hollows(corner, 1.0)), 0.8)
         plate = sheet(rough(m, rim.difference(field), 0.25), s, 38.0, SIDE)
         m.add(soft(plate, outer_edges(plate, s, SIDE), 0.18) if m.hero else plate, "trim")
@@ -239,18 +267,25 @@ def shell(m):
 
 
 def back(m):
-    """The back and the floor swing open together: one bent sheet with chrome edges, and one piece of leather around the bend."""
+    """The back and the floor swing open together: one bent sheet with a chrome rim, black sides, and one piece of leather around the bend."""
 
     def bend(half, low, high, rear, front, r):
         part = block(-half, half, low, high, rear, front)
         return soft(part, [e for e in part.edges() if abs(e.center().Y - low) < 0.01 and abs(e.center().Z - rear) < 0.01], r)
 
-    door = bend(38.9, FLOOR, 120.3, BACK, 34.9, 7.0) - bend(45, FLOOR + 2.3, 130, BACK + 2.3, 45, 5.2)
-    edge = [e for e in door.edges() if abs(abs(e.center().X) - 38.9) < 0.02 and (e.center().Z < BACK + 2.2 or e.center().Y < FLOOR + 2.2) and e.center().Z < 34 and e.center().Y < 120]
-    m.add(soft(door, edge, 1.5), "trim")
-    leather = bend(35.8, FLOOR - 0.15, 115.0, BACK - 0.15, 30.4, 7.1) - bend(45, FLOOR + 0.5, 130, BACK + 0.5, 45, 6.5)
-    leather = soft(leather, [e for e in leather.edges() if abs(abs(e.center().X) - 35.8) < 0.02 and e.center().Y > 114.9 and abs(e.bounding_box().size.Z) > 0.3], 3.0)
-    leather = soft(leather, [e for e in leather.edges() if abs(abs(e.center().X) - 35.8) < 0.02 and e.center().Z > 30.3 and abs(e.bounding_box().size.Y) > 0.3], 1.5)
+    # Seen from the leather outwards: a rolled rim, a crease, a narrow lip, and then the black side
+    top, lip, roll = 119.0, 37.9, 1.5
+    door = bend(lip, FLOOR, top, BACK, 34.9, 13.0) - bend(45, 5.25, 130, -34.6, 45, 11.0)
+    door = soft(door, [e for e in door.edges() if e.center().Z < 34 and (abs(abs(e.center().X) - lip) < 0.02 or abs(e.center().Y - top) < 0.02) and (e.center().Z < BACK + 0.01 or e.center().Y < FLOOR + 0.01 or (e.center() - Vector(e.center().X, FLOOR + 13, BACK + 13)).length > 11.6 and e.center().Z < -24 and e.center().Y < 10)], roll)
+    m.add(door, "trim")
+    edge = bend(39.0, 3.6, top, -34.95, 34.9, 12.0) - bend(45, 5.25, 130, -34.6, 45, 11.0) - block(-lip + 0.3, lip - 0.3, -5, 130, -45, 45)
+    m.add(soft(edge, [e for e in edge.edges() if abs(abs(e.center().X) - 39.0) < 0.02 and (e.center().Z < -34.94 or e.center().Y < 3.61)], 0.25), "trim")
+    side = bend(38.94, 5.15, top, -34.7, 34.9, 11.1) - bend(45, 9.7, 130, -30.4, 45, 6.6)
+    m.add(side, "gloss")
+    wide, high = 35.85, 114.1
+    leather = bend(wide, FLOOR - 0.15, high, BACK - 0.15, 30.4, 13.1) - bend(45, FLOOR + 0.5, 130, BACK + 0.5, 45, 12.5)
+    leather = soft(leather, [e for e in leather.edges() if abs(abs(e.center().X) - wide) < 0.02 and e.center().Y > high - 0.1 and abs(e.bounding_box().size.Z) > 0.3], 3.0)
+    leather = soft(leather, [e for e in leather.edges() if abs(abs(e.center().X) - wide) < 0.02 and e.center().Z > 30.3 and abs(e.bounding_box().size.Y) > 0.3], 1.5)
     m.add(leather, "skin")
     exposure_table(m)
 
@@ -286,7 +321,7 @@ def exposure_table(m):
 def base(m):
     for x in (-31.0, 31.4):
         for z in (26.5, -19.6):
-            spin(m, coarse(m, [(3.8, 0), (3.8, 0.75), (2.0, 0.95), (2.0, 3.0), (1.7, 3.7), (1.1, 4.1), (0, 4.2)], (0, 1, 2, 4, 6)), "steel", at=(x, FLOOR - 0.05, z), axis="-y", ease=0.15, marks=0.15, segments=28)
+            spin(m, coarse(m, [(3.8, 0), (3.8, 0.75), (2.0, 0.95), (2.0, 2.0), (1.7, 2.7), (1.1, 3.1), (0, 3.2)], (0, 1, 2, 4, 6)), "steel", at=(x, FLOOR - 0.05, z), axis="-y", ease=0.15, marks=0.15, segments=28)
     # Disc that locks the back, with the tripod bush in the middle
     z = -3.2
     at = (0, FLOOR - 0.1, z)
@@ -641,8 +676,8 @@ def lenses(m):
     lens("1:2,8 f=80mm", 1.8, 44, -34, 18.45, 67.6, 44, "inkmodellens", TAKE)
     lens("Carl Zeiss", 1.8, -64, -126, 18.45, 67.6, 44, "inkmakerlens", TAKE)
     lens("Nr 3270946", 1.8, -139, -211, 18.45, 67.6, 44, "inkmodellens", TAKE)
-    m.lens(Glass(at=(*VIEW, 62.9), radius=14.75, bulge=3.0, depth=10, iris=12.4, blades=36, coats=("#6f6664", "#7a665e", "#74686c"), strength=0.8))
-    m.lens(Glass(at=(*TAKE, 65.1), radius=16.45, bulge=2.8, depth=38, iris=12.6, blades=5, coats=("#a89e90", "#a09280", "#ffffff"), strength=1.3))
+    m.lens(Glass(at=(*VIEW, 62.9), radius=14.75, bulge=3.0, depth=10, iris=12.4, blades=36, coats=("#7a6a72", "#6a5a60", "#8c7a84"), strength=0.85))
+    m.lens(Glass(at=(*TAKE, 65.1), radius=16.45, bulge=2.8, depth=38, iris=12.6, blades=5, coats=("#b1a59e", "#e5e3de", "#858286"), strength=1.3))
 
 
 def bayonet(m, at, z):
@@ -887,6 +922,7 @@ def crank_side(m):
     at = (-SIDE, y, z)
     # Disc of the crank with its three rings
     m.turn(coarse(m, [(27.6, -0.3), (27.55, 0.6), (27.2, 1.35), (26.6, 1.95), (25.7, 2.3), (25.0, 2.35), (12.0, 2.35)], (0, 2, 5, 6)), "worn", at=at, axis="-x", bevel=0, smooth=60, marks=0.15)
+    scuffed(m, [(24.95, 2.35), (25.7, 2.3), (26.6, 1.95), (27.2, 1.35), (27.55, 0.6), (27.6, -0.2)], at, seed=5)
     for r0, r1 in ((19.95, 22.0), (15.75, 17.65)):
         spin(m, [(r1, 2.25), (r1, 2.52), (r0, 2.52), (r0, 2.25)], "deck", at=at, axis="-x", ease=0.06, marks=0.4)
     spin(m, [(12.4, 2.2), (12.4, 2.9), (12.0, 3.2), (11.0, 3.3), (10.8, 3.1), (0, 3.1)], "deck", at=at, axis="-x", marks=0.35)
@@ -897,6 +933,7 @@ def crank_side(m):
     beside(m, flat(engraved("0", 2.5, 0.3)), s, SIDE - 0.42, "inkdark", at=(22.4, 91.3), shade="point")
     # Button for the counter, covered like the body
     spin(m, [(5.8, -0.2), (5.8, 1.3), (5.2, 1.75), (4.5, 1.8), (4.4, 1.6)], "worn", at=(-SIDE, 96.6, -19.7), axis="-x", ease=0.4)
+    scuffed(m, [(4.45, 1.81), (5.0, 1.77), (5.35, 1.66), (5.75, 1.25), (5.8, 0.7), (5.8, 0.0)], (-SIDE, 96.6, -19.7), seed=2, zone="barebrass")
     pad(m, 4.5, (-SIDE - 1.68, 96.6, -19.7), "-x", segments=28)
     # Stepped button of the lock
     m.turn(beehive(2.7, 1.6, 4, tip=0.3), "bright", at=(-SIDE, 111.9, -27.9), axis="-x", bevel=0, segments=28)

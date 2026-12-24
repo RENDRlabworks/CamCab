@@ -12,49 +12,49 @@ from kit import _divide, _outward
 from parts import *
 
 ZONES = {
-    "plate": "chrome-clean#dfe2e5",
-    "base": "chrome-clean#dfe2e5",
-    "shoe": "chrome-clean#dfe2e5",
-    "bright": "chrome-bright",
-    "skin": "woven#38383d",
+    "plate": "chrome-clean#dddce3",
+    "deck": "chrome-clean#d0d1d9",
+    "base": "chrome-clean#dad9e0",
+    "shoe": "chrome-clean#cfcfd8",
+    "bright": "chrome-bright#e5e4eb",
+    "skin": "woven@1*2.8#3e3e40",
     "band": "enamel-new",
     "door": "enamel-new",
-    "frame": "gloss-black",
+    "frame": "gloss-black~0.58#0c0b0f",
     "seam": "matte-black",
     "hollow": "void",
     "pane": "window",
-    "pale": "window-eye",
-    "eyepale": "plastic-grey#8f8f92",
-    "eyedim": "plastic-grey#55555a",
-    "silver": "aluminium",
-    "turned": "chrome-turned",
-    "barrel": "gloss-black",
-    "film": "anodised",
-    "bed": "plastic-grey#2c2c31",
-    "cell": "plastic-grey#8d8d95",
-    "cellmid": "plastic-grey#6c6c74",
-    "celldark": "plastic-grey#3a3a40",
-    "name": "matte-black",
-    "funnel": "lens-black",
-    "wheel": "plastic",
-    "contact": "plastic-grey#54555a",
-    "counter": "plastic-grey#8b8d92",
-    "flag": "enamel-red#d9713f",
+    "grey": "plastic-grey#575556",
+    "dim": "plastic-grey#46464b",
+    "dark": "plastic-grey#26262a",
+    "glow": "flash",
+    "silver": "aluminium#b8b6b9",
+    "turned": "chrome-bright#bdbcc1",
+    "barrel": "enamel-deep",
+    "film": "enamel-deep~0.58#06080b",
+    "cell": "plastic-grey#97969a",
+    "cellmid": "plastic-grey#686769",
+    "celldark": "plastic-grey#1b1c20",
+    "name": "matte-black#3e3c3d",
+    "funnel": "lens-black#1f1d21",
+    "wheel": "plastic~0.88#0f0b0f",
+    "mid": "plastic-grey#77777d",
+    "flag": "plastic-grey#a8684a",
     "ink": "ink-black",
     "inkmaker": "ink-black",
     "inkmodel": "ink-black",
     "lensink": "ink-black",
     "inkred": "ink-red",
     "inkorange": "ink-orange",
-    "inkwhite": "ink-white",
-    "inkmakerlens": "ink-white",
+    "inkwhite": "ink-white#f4f5f8",
+    "inkmakerlens": "ink-white#f4f5f8",
     "inkyellow": "ink-yellow#d8a53a",
 }
 
 FACTORY = "chrome"
 BLACK = "enamel-new"
 ROLES = {
-    "metal": ["plate"],
+    "metal": ["plate", "deck"],
     "base": ["base"],
     "ink": ["ink", "inkmaker", "inkmodel"],
     "skin": ["skin"],
@@ -69,7 +69,7 @@ REAR = (-4.8, -16.48, 971.0)
 BASE, SKIN = 7.1, 10.2  # heights of the layers of the body
 PLATE_LEFT, PLATE_RIGHT, PLATE_BACK = 51.0, 48.5, 56.55  # lower edge of the top plate
 HINGE_CUT, DOOR_CUT = 2.6, 5.0  # how far forward the parts of the door reach at either end
-KNOB, RECESS = (40.45, 0.0), 10.15  # the rewind, and the radius of the hollow it sits in
+KNOB, RECESS = (40.45, 0.0), 10.2  # the rewind, and the radius of the hollow it sits in
 
 UP = np.array([[1.0, 0, 0], [0, 0, 1], [0, 1, 0]])
 """Lays an outline drawn as (x, z) flat, with its thickness going up."""
@@ -117,10 +117,10 @@ def deck_high(x):
     return 70.88 - (x - 22.0) ** 2 / 3400
 
 
-def corner(face, side, r):
+def corner(face, side, r, wide=0.0):
     """The centre of a round corner, and the direction in which it meets the bow."""
     middle, depth, big = face
-    x = side * (END - r)
+    x = side * (END - r) + max(side, 0) * wide
     s = math.copysign(1.0, depth)
     down = math.sqrt((big - r) ** 2 - (x - middle) ** 2)
     return np.array([x, s * (abs(depth) - big + down)]), np.array([(x - middle) / (big - r), s * down / (big - r)])
@@ -129,11 +129,14 @@ def corner(face, side, r):
 ROUND_FRONT, ROUND_REAR = 6.0, 8.0
 
 
-def footprint(inset, y0, y1):
-    """A slice of the body: bowed front and back, straight ends, round corners."""
+def footprint(inset, y0, y1, wide=0.0):
+    """
+    A slice of the body: bowed front and back, straight ends, round corners. wide moves out
+    the end with the latch, where the door stands a little proud.
+    """
     p = {}
     for name, face, side, r in (("fl", FRONT, -1, ROUND_FRONT), ("fr", FRONT, 1, ROUND_FRONT), ("br", REAR, 1, ROUND_REAR), ("bl", REAR, -1, ROUND_REAR)):
-        c, d = corner(face, side, r)
+        c, d = corner(face, side, r, wide)
         e = np.array([side, 0.0])
         mid = (d + e) / np.linalg.norm(d + e)
         p[name] = [tuple(c + (r - inset) * k) for k in (d, mid, e)]
@@ -255,10 +258,11 @@ def shell(m):
     base = footprint(0, 0, BASE)
     base = soft(base, edges_at(base, 0), 1.15)
     # The door reaches down into the plate on the side of its latch
-    base -= face_on(sg.Polygon([(22.5, 8), (22.5, 7.2), (22.9, 6.9), (25.45, 3.3), (26.15, 2.87), (62, 2.87), (62, 8)]), -30, 3.0)
+    dip = Spline((22.2, 7.12), (23.2, 6.95), (23.9, 6.4), (24.9, 4.7), (25.7, 3.35), (27.4, 2.95), tangents=((1, 0), (1, 0)))
+    base -= extrude(Plane.XY.offset(-30) * make_face([dip, Line((27.4, 2.95), (62, 2.95)), Line((62, 2.95), (62, 9)), Line((62, 9), (22.2, 9)), Line((22.2, 9), (22.2, 7.12))]), amount=33)
     # The latch sits in a recess that is open at the end
     base -= block(55.3, 62, 1.15, 8, 4.4, 9.9)
-    base -= block(55.3, 62, 2.85, 8, 2.9, 4.5)
+    base -= block(55.3, 62, 2.95, 8, 2.9, 4.5)
     if m.hero:
         base = soft(base, [e for e in edges_at(base, BASE) if e.length > 20], 0.12)
     m.add(base, "base")
@@ -287,25 +291,21 @@ def shell(m):
     m.add(front & ahead, "skin")
 
     # The door: covering in a glossy frame that is a little proud of it
-    m.add(footprint(0.35, SKIN, 53.6) & (block(-70, 0, 0, 60, -30, -2.7) + block(0, 70, 0, 60, -30, -0.6)), "skin")
-    rim = footprint(0.05, 53.4, 56.15)
+    m.add(footprint(0.35, SKIN, 53.6, 0.75) & (block(-70, 0, 0, 60, -30, -2.7) + block(0, 70, 0, 60, -30, 1.45)), "skin")
+    rim = footprint(0.05, 53.4, 56.15, 0.75)
     rim = soft(rim, edges_at(rim, 56.15), 0.9)
     rim = soft(rim, edges_at(rim, 53.4), 0.35)
     m.add(rim & behind, "door")
-    rail = footprint(0.05, 7.62, 10.86)
-    rail = soft(rail, edges_at(rail, 7.62), 0.8)
+    dip = Spline((22.4, 8.0), (24.0, 7.85), (24.7, 7.3), (25.9, 5.3), (26.6, 4.4), (28.4, 3.95), tangents=((1, 0), (1, 0)))
+    line = [dip, Line((28.4, 3.95), (70, 3.95)), Line((70, 3.95), (70, 12)), Line((70, 12), (-70, 12)), Line((-70, 12), (-70, 8.0)), Line((-70, 8.0), (22.4, 8.0))]
+    rail = footprint(0.05, 3.0, 10.86, 0.75) & extrude(Plane.XY.offset(-30) * make_face(line), amount=32.3)
     rail = soft(rail, edges_at(rail, 10.86), 0.3)
-    m.add(rail & behind & block(-70, 24.35, 0, 60, -30, 30), "door")
-    deep = footprint(0.05, 3.35, 10.86)
-    deep = soft(deep, edges_at(deep, 3.35), 0.6)
-    deep = soft(deep, edges_at(deep, 10.86), 0.3)
-    slope = face_on(sg.Polygon([(24.3, 12), (24.3, 5.7), (25.95, 3.2), (70, 3.2), (70, 12)]), -30, 2.3)
-    m.add(deep & slope, "door")
-    wedge = footprint(0.05, 3.35, 9.5) & face_on(sg.Polygon([(21.35, 9.5), (23.05, 7.62), (26.15, 3.35), (27.35, 3.35), (27.35, 9.5)]), -30, -8)
-    m.add(wedge, "door")
+    outside = [e for e in rail.edges() if e.position_at(0.5).Y < 8.1 and e.position_at(0.5).Z < 2.2 and not (abs(e.tangent_at(0.5).Z) > 0.99 and 20 < e.position_at(0.5).X < 30)]
+    rail = soft(rail, outside, 0.3)
+    m.add(rail & behind, "door")
     # Its front edge at the end of the latch
-    edge = footprint(-0.75, 3.1, 55.1) & plan(sg.Polygon([(50, 2.3), (58.05, 2.3), (58.75, 1.6), (58.75, -0.6), (50, -0.6)]), 0, 60)
-    m.add(edge, "door")
+    edge = plan(sg.Polygon([(56.5, 2.35), (58.05, 2.35), (58.7, 1.7), (58.7, 1.4), (56.5, 1.4)]), 4.0, 54.5)
+    m.add(edge, "grey")
 
 
 # -- Top plate -------------------------------------------------------------
@@ -322,9 +322,9 @@ def spread(keys, step):
 
 
 WINDOW = (14.44, 45.14, 51.37, 67.95)
-NOTCH = ((-28.37, -6.8, 59.06), (-27.25, -7.75, 62.6))
+NOTCH = ((-28.7, -6.75, 59.06), (-27.55, -7.75, 62.65))
 EYE = (17.9, 28.1)
-REAR_RAMP = (15.0, 18.4)  # where the back edge climbs from the lower deck to the raised one
+FRONT_RAMP, REAR_RAMP = (10.0, 12.7), (15.3, 17.4)  # where the shoulder climbs to the raised deck, at the front and at the back
 
 
 def round_the_edge(m):
@@ -338,11 +338,12 @@ def round_the_edge(m):
     out = []
 
     def add(p, n, side, low, **shape):
-        shape["deck"] = mix(deck_low(p[0]), deck_high(p[0]), shape["up"])
+        x = p[0] - n[0] * shape["rim"]  # where the shoulder meets the deck
+        shape["deck"] = mix(deck_low(x), deck_high(x), shape["up"])
         out.append(dict(p=np.asarray(p, float), n=np.asarray(n, float), side=side, low=low, **shape))
 
     def ahead(x):
-        s, up = smooth(x, 10.6, 14.2), smooth(x, -4.6, -2.0)
+        s, up = smooth(x, *FRONT_RAMP), smooth(x, -4.6, -2.0)
         z = bow(FRONT, x)
         return dict(up=up, crease=mix(66.85, 70.33, s), wall=mix(64.5, 69.35, s), ledge=z - mix(12.85, 12.75, s), rim=z - mix(11.5, 10.9, s), bend=1.0)
 
@@ -351,8 +352,8 @@ def round_the_edge(m):
         z = -bow(REAR, x)
         return dict(up=s, crease=mix(66.8, 70.33, s), wall=mix(64.5, 69.2, s), ledge=z - mix(12.85, 12.75, s), rim=z - mix(11.6, 11.0, s), bend=1.0)
 
-    left = dict(up=0.0, crease=66.9, wall=65.2, ledge=1.0, rim=2.6, bend=0.0)
-    right = dict(up=1.0, crease=70.2, wall=68.3, ledge=0.9, rim=2.2, bend=0.0)
+    left = dict(up=0.0, crease=66.7, wall=65.0, ledge=1.15, rim=2.7, bend=0.75)
+    right = dict(up=1.0, crease=70.0, wall=68.4, ledge=0.9, rim=2.2, bend=0.4)
     blend = lambda a, b, t: {k: mix(a[k], b[k], t) for k in a}
 
     def bowed(face, xs, shape, side, low):
@@ -376,7 +377,7 @@ def round_the_edge(m):
     fl, fr = tangent(FRONT, -1, ROUND_FRONT), tangent(FRONT, 1, ROUND_FRONT)
     bl, br = tangent(REAR, -1, ROUND_REAR), tangent(REAR, 1, ROUND_REAR)
 
-    keys = [fl, AX, fr, -4.6, -2.0, 10.6, 14.2, WINDOW[0], WINDOW[1], *np.arange(-4.6, -2.0, fine), *np.arange(10.6, 14.2, fine)]
+    keys = [fl, AX, fr, -4.6, -2.0, *FRONT_RAMP, WINDOW[0], WINDOW[1], *np.arange(-4.6, -2.0, fine), *np.arange(*FRONT_RAMP, fine)]
     bowed(FRONT, spread(keys, step), ahead, "front", lambda x: PLATE_LEFT if x < AX - 1e-6 else PLATE_RIGHT)
     turned(FRONT, 1, ROUND_FRONT, ahead(fr), right, "right", PLATE_RIGHT, False)
     z0, z1 = corner(FRONT, 1, ROUND_FRONT)[0][1], corner(REAR, 1, ROUND_REAR)[0][1]
@@ -417,13 +418,14 @@ def top_plate(m):
         )
         round_ = np.column_stack([plain[:, 0] * e["rim"], e["wall"] + plain[:, 1] * (e["deck"] - e["wall"])])
         profile += [tuple(q) for q in mix(round_, stepped, e["bend"])]
+        profile.append((e["rim"] + 0.5, e["deck"] - 0.03))
         rows.append([(e["p"][0] - e["n"][0] * d, y, e["p"][1] - e["n"][1] * d) for d, y in profile])
     p = np.array(rows)
     v, n, _ = quads(rows, closed=True)
     n = n.reshape(p.shape)
     for i, e in enumerate(edge):
         n[i, : len(heights) + 2] = (e["n"][0], 0, e["n"][1])
-        n[i, -1] = (0, 1, 0)
+        n[i, -2:] = (0, 1, 0)
 
     count, wide = p.shape[:2]
     f = []
@@ -466,7 +468,7 @@ def top_plate(m):
     m.mesh(_outward(v, n, f), "plate", shade="point")
 
     # The deck: a lower level on the side of the release, a higher one round the rewind
-    rim = [(q[-1][0], q[-1][2], q[-1][1], e["up"]) for q, e in zip(rows, edge)]
+    rim = [(q[-2][0], q[-2][2], q[-2][1], e["up"]) for q, e in zip(rows, edge)]
     low = [i for i, q in enumerate(rim) if q[3] < 1e-6]
     high = [i for i, q in enumerate(rim) if q[3] > 1 - 1e-6]
     # Both runs go round the corners once; each begins where the one before it is of the other kind
@@ -481,8 +483,8 @@ def top_plate(m):
     upper = upper.difference(disc2d(RECESS, at=KNOB, segments=72 if m.hero else 28))
     cw = COUNTER
     lower = lower.difference(sg.box(cw[0], cw[2], cw[1], cw[3]))
-    crowned(m, lower, deck_low, "plate")
-    crowned(m, upper, deck_high, "plate")
+    crowned(m, lower, deck_low, "deck")
+    crowned(m, upper, deck_high, "deck")
     ramps = []
     for a, b, z in ((around_low[-1], first, step_), (around_high[-1], start, back_)):
         ids = [i % count for i in range(a, (b if b > a else b + count) + 1)]
@@ -550,7 +552,7 @@ def lettering_(m):
         clip(box(-13.1, -11.65, y1 - h, y1).union(sg.Polygon([(-13.1, y1), (-12.5, y1), (-12.62, 59.45), (-13.2, 59.35)])).union(sg.LineString(curve([(-12.95, 59.55), (-12.45, 59.9), (-11.98, 59.65), (-11.8, 59.0), (-11.95, 58.35), (-12.4, 58.02), (-12.85, 58.15), (-13.1, 58.6)], steps=6)).buffer(0.31, cap_style=2))),
     ]
     for letters, zone in ((word, "inkmaker"), (model, "inkmodel")):
-        for shape in letters:
+        for shape in letters if m.hero else [shapely.union_all(letters)]:
             m.mesh(bent(shape.buffer(0), FRONT), zone, shade="point")
 
 
@@ -570,8 +572,9 @@ def window(m):
 
     clear = sg.box(0.95, 4.45, 16.72, 16.1).buffer(-0.35).buffer(0.35)
     ribbed = sg.box(16.98, 4.65, 30.2, 16.3)
-    strip = sg.box(0.9, 0.5, 30.2, 4.12).buffer(-0.25).buffer(0.25)
-    panel = sg.box(0.02, 0.02, wide - 0.02, high - 0.02).buffer(-0.25).buffer(0.25)
+    strip = sg.Polygon([(3.95, 0.5), (30.2, 0.5), (30.2, 4.0), (3.5, 4.0), (3.5, 0.95)]).buffer(-0.2).buffer(0.2)
+    panel = sg.Polygon([(3.76, 0.02), (wide - 0.02, 0.02), (wide - 0.02, high - 0.02), (0.02, high - 0.02), (0.02, 3.24)]).buffer(-0.25).buffer(0.25)
+    m.mesh(bent(sg.Polygon([(x0 - 0.1, y0 - 0.1), (x0 + 3.9, y0 - 0.1), (x0 + 3.76, y0 + 0.02), (x0 + 0.02, y0 + 3.24), (x0 - 0.1, y0 + 3.35)]), FRONT, lift=0.0), "plate", shade="point")
     put(move(slab(panel.difference(clear).difference(ribbed).difference(strip), 0.9, edge=0.12), 0, 0, -0.9), "frame")
     put(move(slab(strip.buffer(-0.12), 0.6, edge=0.15), 0, 0, -0.85), "frame")
     put(move(flat(panel.difference(clear), print=False), 0, 0, -0.95), "seam")
@@ -583,12 +586,18 @@ def window(m):
         bar = sg.box(ribbed.bounds[0] + 0.05, y - 0.3, ribbed.bounds[2] - 0.05, y + 0.3)
         put(move(slab(bar, 0.62, edge=0.28, steps=3), 0, 0, -0.85), "frame", shade="point")
 
-    # Inside: a dark box with the pale lens of the finder and the light of the eyepiece
-    cx, cy = 8.83, 10.27
-    put(move(well(15.6, 11.5, 9.5), cx, cy, -0.4), "hollow")
-    put(move(flat(sg.box(-7.8, -5.7, 7.8, 5.7), print=False), cx, cy, -9.0), "pane")
-    lens_ = lathe([(5.6 * math.sin(t), 2.2 * math.cos(t)) for t in np.linspace(math.pi / 2, 0, 7)], segments=40, bevel=0, smooth=180)
-    put(move(lens_, 9.6, 10.6, -8.6), "pale")
+    # Inside: a shallow dark box, at its back the lens of the finder with what it mirrors
+    deep = -3.1
+    put(move(well(15.9, 11.8, -deep + 0.35), 8.83, 10.27, -0.4), "hollow")
+    lay = lambda points, zone, up, round_=0.0: put(move(flat(sg.Polygon([(x - x0, y - y0) for x, y in points]).buffer(-round_).buffer(round_), print=False), 0, 0, deep + up), zone, shade="point")
+    lay([(16.2, 56.0), (31.0, 56.0), (31.0, 67.4), (16.2, 67.4)], "dark", 0.0)
+    lay([(19.95, 66.3), (19.9, 61.4), (21.6, 60.1), (25.0, 59.4), (25.3, 61.0), (25.3, 66.3)], "grey", 0.05, 0.5)
+    lay([(25.3, 66.3), (25.25, 59.3), (29.4, 58.6), (29.5, 66.3)], "pane", 0.05, 0.2)
+    lay([(25.5, 66.0), (25.45, 61.4), (29.3, 60.4), (29.3, 66.0)], "grey", 0.1, 0.3)
+    if m.hero:
+        lay([(27.1, 65.9), (27.1, 63.1), (28.0, 62.6), (29.25, 62.1), (29.25, 65.9)], "glow", 0.15, 0.15)
+        for x in (25.6, 26.1, 26.6):
+            lay([(x, 65.8), (x, 63.3), (x + 0.26, 63.1), (x + 0.26, 65.8)], "glow", 0.15)
 
 
 # -- Release side ----------------------------------------------------------
@@ -597,7 +606,7 @@ def window(m):
 def release_side(m):
     x, z = -23.9, 8.6
     y = deck_low(x)
-    m.turn([(3.9, 0.16), (3.9, 1.1), (3.78, 1.2), (2.6, 1.22), (2.58, 1.26), (2.58, 4.55), (2.38, 4.75), (1.42, 4.75), (1.25, 4.55), (1.25, 2.4), (0, 2.4)], "bright", at=(x, y, z), axis="y", bevel=0.05, segments=56 if m.hero else 20, marks=0.3)
+    m.turn([(3.9, 0.08), (3.9, 1.1), (3.78, 1.2), (2.6, 1.22), (2.58, 1.26), (2.58, 4.55), (2.38, 4.75), (1.42, 4.75), (1.25, 4.55), (1.25, 2.4), (0, 2.4)], "bright", at=(x, y, z), axis="y", bevel=0.05, segments=56 if m.hero else 20, marks=0.3)
     m.turn([(3.3, -0.05), (3.3, 0.2)], "seam", at=(x, y, z), axis="y", bevel=0, segments=40)
     if m.hero:
         # The thread for the cable release
@@ -608,13 +617,13 @@ def release_side(m):
     x0, x1, z0, z1 = COUNTER
     hole = sg.box(x0, z0, x1, z1)
     crowned(m, hole.buffer(0.05, join_style=2), deck_low, "seam", lift=-0.12, shade="point")
-    crowned(m, hole.buffer(-0.16).buffer(-0.25).buffer(0.25), deck_low, "counter", lift=-0.05, shade="point")
+    crowned(m, hole.buffer(-0.16).buffer(-0.25).buffer(0.25), deck_low, "mid", lift=-0.05, shade="point")
     crowned(m, sg.box(x0 + 6.2, z1 - 2.75, x1 - 0.35, z1 - 0.55), deck_low, "flag", lift=0.0, shade="point")
 
     # Serial number, cut into the deck behind the release
     for i, digit in enumerate("2816453"):
         at = -16.4 - 2.5 * i
-        m.mesh(label(engraved(digit, 1.75, 0.2, width=0.82), (at, deck_low(at), 0.9), "y"), "inkmodel", shade="point")
+        m.mesh(label(engraved(digit, 1.7, 0.16, width=0.82), (at, deck_low(at), 0.9), "y"), "inkmodel", shade="point")
 
 
 # -- Accessory shoe --------------------------------------------------------
@@ -638,18 +647,17 @@ def shoe(m):
     # Both lips are cut back at the front, the left one much more
     whole, bare = folded(True), folded(False)
     left, right = sg.box(-9, 60, 7, 80), sg.box(7, 60, 30, 80)
-    for shape, a, b in ((whole.intersection(left), z0, -1.0), (bare.intersection(left), -1.0, z1), (whole.intersection(right), z0, 3.0), (bare.intersection(right), 3.0, z1)):
-        part = face_on(shape, a, b)
-        m.add(part, "shoe")
+    sheet = [face_on(shape, a, b) for shape, a, b in ((bare.intersection(left), z0, z1), (whole.intersection(left), z0, -1.0), (bare.intersection(right), z0, z1), (whole.intersection(right), z0, 3.0))]
+    m.add(sheet[0] + sheet[1] + sheet[2] + sheet[3], "shoe")
 
     # Contact with its tongue, let into the floor
     cx, cz = 7.3, -3.75
     ring = disc2d(4.05, at=(cx, cz), segments=48)
     tongue = sg.box(cx - 3.25, z0 + 0.05, cx + 3.25, cz)
     whole = ring.union(tongue)
-    m.mesh(place(flat(whole.buffer(0.14), print=False), at=(0, floor + 0.02, 0), matrix=UP), "seam", shade="point")
-    laid(m, whole.difference(disc2d(2.52, at=(cx, cz), segments=40)), floor - 0.1, floor + 0.07, "contact", edge=0.04, steps=1, shade="point")
-    m.mesh(place(flat(disc2d(2.38, at=(cx, cz), segments=40), print=False), at=(0, floor + 0.05, 0), matrix=UP), "shoe", shade="point")
+    m.mesh(place(flat(whole.buffer(0.14), print=False), at=(0, floor + 0.035, 0), matrix=UP), "seam", shade="point")
+    laid(m, whole.difference(disc2d(2.52, at=(cx, cz), segments=40)), floor - 0.1, floor + 0.1, "mid", edge=0.04, steps=1)
+    m.mesh(place(flat(disc2d(2.38, at=(cx, cz), segments=40), print=False), at=(0, floor + 0.075, 0), matrix=UP), "shoe", shade="point")
     m.mesh(label(sg.box(-3.3, -0.36, 3.3, 0.4), (cx, floor - half, z0), "-z", lift=0.04), "seam", shade="point")
     for x, z in ((-0.6, -8.3), (15.2, 2.4)):
         m.mesh(place(flat(slot2d(1.1, 0.7), print=True), at=(x, floor + LIFT, z), matrix=UP), "seam", shade="point")
@@ -665,13 +673,13 @@ def rewind(m):
     level = deck_high(x)
     # A dished recess in the deck
     rows = []
-    for a in np.linspace(0, 2 * math.pi, sides // (1 if not m.hero else 1), endpoint=False):
+    for a in np.linspace(0, 2 * math.pi, sides, endpoint=False):
         c, s = math.cos(a), math.sin(a)
-        rows.append([(x + r * c, deck_high(x + r * c) * (1 - t) + level * t + d, z + r * s) for r, d, t in ((RECESS, 0.0, 0), (RECESS - 0.12, -0.1, 0), (RECESS - 0.3, -0.7, 0.4), (RECESS - 0.6, -1.7, 1), (8.0, -2.0, 1))])
+        rows.append([(x + r * c, deck_high(x + r * c) * (1 - t) + level * t + d, z + r * s) for r, d, t in ((RECESS, 0.0, 0), (RECESS - 0.3, -0.03, 0), (RECESS - 0.65, -0.15, 0), (RECESS - 0.95, -0.38, 0.2), (RECESS - 1.15, -0.75, 0.5), (RECESS - 1.25, -1.6, 1), (8.0, -1.8, 1))])
     v, n, f = quads(rows, closed=True)
     out = np.column_stack([x - v[:, 0], np.full(len(v), 6.0), z - v[:, 2]])
     n = np.where(np.einsum("ij,ij->i", n, out)[:, None] < 0, -n, n)
-    m.mesh(_outward(v, n, f), "plate")
+    m.mesh(_outward(v, n, f), "deck")
 
     # The knob: an upright rim with a bevel, and a lid that folds out as the crank
     r1, r2, y1, top = 8.75, 7.75, 72.42, 72.85
@@ -691,24 +699,27 @@ def rewind(m):
     ledge += [(7.9 * math.sin(a), 7.9 * math.cos(a)) for a in np.linspace(cut[1], cut[0], 15)]
     v, n, f = place(flat(sg.Polygon(ledge), print=False), at=(x, 72.05, z), matrix=UP)
     m.mesh(_outward(v, -n, f), "seam", shade="point")
-    fluted(m, (x + 0.75, 0, z + 7.05), "bright", [(1.62, 69.0), (1.62, 71.45), (1.5, 71.55), (0, 71.55)], [(1.4, 69.0), (1.4, 71.45), (1.4, 71.55), (0, 71.55)], 26, [(0, 0), (0.45, 0), (0.6, 1), (0.85, 1), (1, 0)], axis="y")
+    fluted(m, (x + 1.1, 0, z + 5.35), "bright", [(3.0, 69.0), (3.0, 71.45), (2.85, 71.6), (0, 71.6)], [(2.76, 69.0), (2.76, 71.45), (2.76, 71.6), (0, 71.6)], 46, [(0, 0), (0.45, 0), (0.6, 1), (0.85, 1), (1, 0)], axis="y")
 
     # Its top: a flat half with the pivot, and a half that is dished for the finger. An S parts them
     s = curve([(-1.15, r2), (-1.05, 4.7), (-0.75, 2.5), (-1.1, -0.6), (-2.0, -4.6), (-2.35, -r2)], steps=8)
     s = [tuple(np.array(q) * min(1.0, r2 / math.hypot(*q))) for q in s]
     a0, a1 = (math.atan2(q[1], q[0]) for q in (s[0], s[-1]))
     right = [(r2 * math.cos(a), r2 * math.sin(a)) for a in np.linspace(a1, a0, 49)]
-    m.mesh(place(flat(sg.Polygon([*s, *right[1:-1]]).buffer(0), print=False), at=(x, top, z), matrix=UP), "plate")
+    m.mesh(place(flat(sg.Polygon([*s, *right[1:-1]]).buffer(0), print=False), at=(x, top, z), matrix=UP), "deck")
     left = np.linspace(a0, a1 + 2 * math.pi, len(s))
-    sink = lambda px, pz: 0.75 * smooth(r2 - math.hypot(px, pz), 0.0, 2.6)
+    sink = lambda px, pz: 0.25 * smooth(r2 - math.hypot(px, pz), 0.0, 2.6)
     rows = []
     for (px, pz), a in zip(s, left):
         q = (r2 * math.cos(a), r2 * math.sin(a))
         rows.append([(x + mix(px, q[0], t), top - sink(mix(px, q[0], t), mix(pz, q[1], t)), z + mix(pz, q[1], t)) for t in (0, 0.2, 0.4, 0.55, 0.7, 0.8, 0.9, 1)])
     v, n, f = quads(rows)
-    m.mesh(_outward(v, np.where(n[:, 1:2] < 0, -n, n), f), "plate")
+    n[np.linalg.norm(n, axis=1) < 0.5] = (0, 1, 0)  # where both halves meet the rim
+    m.mesh(_outward(v, np.where(n[:, 1:2] < 0, -n, n), f), "deck")
     v, n, f = quads([[(x + px, top, z + pz), (x + px, top - sink(px, pz) - 0.02, z + pz)] for px, pz in s])
-    m.mesh(_outward(v, np.where(n[:, :1] > 0, -n, n), f), "seam", shade="point")
+    n[np.linalg.norm(n, axis=1) < 0.5] = (-1, 0, 0)
+    m.mesh(_outward(v, np.where(n[:, :1] > 0, -n, n), f), "deck", shade="point")
+    m.mesh(place(flat(sg.LineString(s[1:-1]).buffer(0.09, cap_style=2), print=False), at=(x, top + 0.02, z), matrix=UP), "mid", shade="point")
     hinge = sg.LineString(curve([(-0.2, -6.9), (0.9, -6.5), (2.2, -6.7)], steps=5)).buffer(0.13, cap_style=2)
     m.mesh(place(flat(hinge), at=(x, top + LIFT, z), matrix=UP), "seam", shade="point")
 
@@ -755,15 +766,15 @@ def back(m):
     # Eyepiece: a deep frame, and in it a grey pane with a yellow line
     x, y = 23.03, 62.0
     z = behind(x)
-    opening = slot2d(9.07, 7.74, 1.0, at=(0.1, -0.57))
-    m.mesh(place(slab(slot2d(14.4, 10.8, 1.5).difference(opening), 1.1, edge=0.4, steps=3), at=(x, y, z + 0.1), matrix=flip), "frame")
+    opening = slot2d(9.07, 7.74, 1.4, at=(0.1, -0.57))
+    m.mesh(place(slab(slot2d(14.4, 10.8, 1.9).difference(opening), 1.1, edge=0.55, steps=4), at=(x, y, z + 0.1), matrix=flip), "wheel")
     m.mesh(place(well(9.4, 8.0, 7.0), at=(x - 0.1, y - 0.57, z + 0.1), matrix=flip), "hollow")
     inner = sg.box(20.0, 59.2, 25.4, 64.5)
     shade_ = sg.box(18.2, 57.3, 27.7, 65.6).difference(inner)
     look = lambda shape, zone, deep: m.mesh(_outward(*(lambda v, n, f: (v, -n, f))(*place(flat(shape, print=False), at=(0, 0, z + deep)))), zone, shade="point")
     look(shade_, "seam", 1.35)
-    look(sg.box(20.0, 59.2, 25.4, 60.35).union(sg.box(23.7, 59.2, 25.4, 64.5)), "eyedim", 1.6)
-    look(sg.box(20.0, 60.35, 23.7, 64.5), "eyepale", 1.6)
+    look(sg.box(20.0, 59.2, 25.4, 60.35).union(sg.box(23.7, 59.2, 25.4, 64.5)), "dim", 1.6)
+    look(sg.box(20.0, 60.35, 23.7, 64.5), "grey", 1.6)
     look(sg.box(20.0, 60.29, 23.7, 60.44), "inkyellow", 1.55)
 
     # Wheel that winds the film, in its notch
@@ -774,11 +785,13 @@ def back(m):
     for a, b, y0, y1 in ((*NOTCH[0][:2], PLATE_BACK, NOTCH[0][2]), (x0, x1, NOTCH[0][2], top)):
         walls = block(a - 0.5, a, y0, y1, z + 0.45, z + 5) + block(b, b + 0.5, y0, y1, z + 0.45, z + 5) + block(a - 0.5, b + 0.5, y1, y1 + 0.5, z + 0.45, z + 5)
         m.add(walls, "seam")
+    for corner_ in ([(x0 - 0.1, 62.3), (x0 + 2.1, 62.72), (x0 - 0.1, 62.72)], [(x1 + 0.1, 62.3), (x1 - 2.1, 62.72), (x1 + 0.1, 62.72)]):
+        m.mesh(bent(sg.Polygon([(-a, b) for a, b in corner_]), REAR, lift=0.0, turn=True), "plate", shade="point")
     at = (middle, 0, z + 12.0)
     if m.hero:
-        fluted(m, at, "wheel", [(12.5, 58.9), (13.1, 59.2), (13.1, 61.75), (12.7, 62.1), (12.0, 62.2)], [(12.5, 58.9), (12.62, 59.2), (12.62, 61.75), (12.5, 62.1), (12.0, 62.2)], 68, [(0, 0), (0.42, 0), (0.55, 0.8), (0.7, 1), (0.85, 0.8), (1, 0)], axis="y")
-    m.turn([*([] if m.hero else [(13.0, 59.0)]), (12.0, 62.2), (9.5, 62.25)], "wheel", at=at, axis="y", bevel=0, segments=48)
-    bar = block(NOTCH[0][0] + 0.1, NOTCH[0][1] - 0.1, 56.6, NOTCH[0][2] - 0.05, z - 0.45, z + 2.4)
+        fluted(m, at, "wheel", [(12.5, 58.9), (13.1, 59.15), (13.1, 61.3), (12.8, 61.55), (12.0, 61.6)], [(12.5, 58.9), (12.62, 59.15), (12.62, 61.3), (12.5, 61.55), (12.0, 61.6)], 66, [(0, 0), (0.42, 0), (0.55, 0.8), (0.7, 1), (0.85, 0.8), (1, 0)], axis="y")
+    m.turn([*([] if m.hero else [(13.0, 59.0)]), (12.2, 61.6), (9.5, 61.65)], "seam" if m.hero else "wheel", at=at, axis="y", bevel=0, segments=48)
+    bar = block(NOTCH[0][0] + 0.1, NOTCH[0][1] - 0.1, 56.75, NOTCH[0][2] - 0.05, z - 0.45, z + 2.4)
     m.add(soft(bar, edges_in(bar, z=(None, z - 0.4)), 0.35), "door")
 
 
@@ -805,18 +818,24 @@ def lens(m):
     def wrap(shape, radius, z, angle, zone, slope=0.0):
         m.mesh(place(around(shape, radius, z, slope=slope, at_angle=angle), at=at), zone, shade="point")
 
-    ring([(24.4, 15.0), (24.4, 18.7)], "seam", bevel=0)
+    ring([(22.5, 15.0), (22.5, 18.7)], "seam", bevel=0)
 
-    # Aperture ring, ribbed except where its figures are
-    teeth = (175, 0.26, 18.75, 20.55, "flat") if m.hero else None
-    ring([(24.6, 18.5), (25.0, 18.62), (25.14, 18.75), (25.14, 20.55), (25.0, 20.7)], "silver", teeth=teeth, bevel=0.04, segments=None if m.hero else 48)
-    ring([(25.05, 20.62), (24.72, 22.5), (24.63, 22.62)], "silver", bevel=0.05)
-    sector(m, 25.2, 18.7, 20.66, 38.4, 132.0, "silver")
-    ring([(24.63, 22.6), (24.63, 24.85), (24.55, 25.1), (24.2, 25.2)], "silver", bevel=0.08, marks=0.8)
-    wrap(brush([(-0.75, -1.05), (0.0, 1.05), (0.75, -1.05)], 0.3, smooth=False).union(sg.box(-0.5, -0.5, 0.5, -0.22)), 25.2, 19.72, 51.7, "inkred")
-    for text, a in (("2.8", 69.7), ("4", 78.9), ("5.6", 88.4), ("8", 97.4), ("11", 106.6), ("16", 115.8), ("22", 125.0)):
-        wrap(engraved(text, 1.65, 0.24, spacing=0.2, width=0.88), 25.2, 19.72, a, "lensink")
-    wrap(sg.box(-0.13, -1.15, 0.13, 1.15), 24.63, 23.8, 51.4, "inkred")
+    # Aperture ring: a smooth band, then ribs that run out into the bevel, except where its figures are
+    ring([(24.6, 18.45), (25.0, 18.55), (25.14, 18.68), (25.14, 19.62)], "silver", bevel=0.04, segments=None if m.hero else 48)
+    plain = (38.8, 126.0)
+    if m.hero:
+        tips = [(25.14, 19.6), (25.14, 19.7), (25.14, 21.8), (24.86, 22.3)]
+        floors = [(25.14, 19.6), (25.03, 19.7), (25.03, 21.8), (24.84, 22.3)]
+        fluted(m, at, "silver", tips, floors, 133, [(0, 0), (0.6, 0), (0.68, 1), (0.92, 1), (1, 0)], start=plain[1], sweep=360 - plain[1] + plain[0])
+        ring([(24.87, 22.26), (24.66, 22.6), (24.63, 22.7)], "silver", bevel=0.05)
+    else:
+        ring([(25.14, 19.6), (25.14, 21.8), (24.66, 22.6), (24.63, 22.7)], "silver", segments=48)
+    sector(m, [(25.14, 19.6), (25.14, 21.74), (25.08, 21.86), (24.85, 22.32)], *plain, "silver")
+    ring([(24.63, 22.65), (24.63, 24.85), (24.55, 25.1), (24.2, 25.2)], "silver", bevel=0.08, marks=0.8)
+    wrap(brush([(-0.7, -1.03), (0.0, 1.03), (0.7, -1.03)], 0.24, smooth=False).union(sg.box(-0.48, -0.5, 0.48, -0.27)), 25.14, 20.7, 51.3, "inkred")
+    for i, text in enumerate(("2.8", "4", "5.6", "8", "11", "16", "22")):
+        wrap(engraved(text, 1.7, 0.2, spacing=0.2, width=0.88), 25.14, 20.75, 69.2 + 8.5 * i, "lensink")
+    wrap(sg.box(-0.16, -0.85, 0.16, 0.85), 24.63, 24.2, 51.0, "inkred")
 
     focus_ring(m, at)
     for shape, a in ((portrait(), 60.2), (pair(), 82.2), (group(), 104.0), (mountain(), 122.1)):
@@ -824,159 +843,240 @@ def lens(m):
 
     film_ring(m, at, ring, wrap)
 
-    # Front ring with a milled edge and a fine thread inside
-    fine = (230, 0.16, 41.05, 41.7, "v") if m.hero else None
-    ring([(22.4, 39.4), (22.6, 39.5), (22.6, 41.0), (22.5, 41.05), (22.5, 41.7), (22.3, 41.85), (21.55, 41.85), (21.3, 41.6)], "turned", teeth=fine, bevel=0.03, segments=None if m.hero else 48)
+    # Front ring: a milled edge, a bright face and a fine thread inside
+    ring([(22.4, 39.4), (22.6, 39.5), (22.6, 40.98), (22.5, 41.02)], "turned", bevel=0.03, segments=None if m.hero else 48)
+    if m.hero:
+        fluted(m, at, "turned", [(22.5, 41.0), (22.56, 41.1), (22.56, 41.5), (22.4, 41.75), (22.05, 41.9)], [(22.5, 41.0), (22.38, 41.1), (22.38, 41.4), (22.2, 41.6), (22.0, 41.76)], 264, [(0, 0), (0.3, 0), (0.7, 1), (1, 0)], smooth=20)
+        ring([(22.08, 41.86), (21.55, 41.9), (21.3, 41.68)], "turned", bevel=0.05)
+    else:
+        ring([(22.5, 41.0), (22.4, 41.85), (21.3, 41.7)], "turned", bevel=0, segments=48)
     thread = [(21.32, 41.65)]
-    for i in range(6 if m.hero else 0):
-        thread += [(21.18 - i * 0.05, 41.42 - i * 0.36), (21.3 - i * 0.05, 41.26 - i * 0.36)]
-    ring([*thread, (20.95, 39.2), (20.8, 38.9)], "turned", bevel=0, segments=120 if m.hero else 40)
+    for i in range(7 if m.hero else 0):
+        thread += [(21.17 - i * 0.04, 41.44 - i * 0.33), (21.29 - i * 0.04, 41.3 - i * 0.33)]
+    ring([*thread, (21.0, 39.2), (20.95, 38.9)], "turned", bevel=0, segments=120 if m.hero else 40)
 
     cells(m, at)
 
     # Name ring
     ring([(13.2, 38.6), (13.2, 41.95), (13.05, 42.09), (10.6, 42.09), (10.45, 41.95)], "name", bevel=0.05, marks=0)
-    for a, b in ((12.72, 13.05), (10.52, 10.76)):
+    for a, b in ((12.7, 13.03), (10.62, 10.88)):
         m.mesh(place(flat(disc2d(b, inner=a, segments=96)), at=(AX, AY, 42.09 + LIFT)), "inkwhite", shade="point")
-    words = (("Olympus", 189.9, 42.5, "inkmakerlens"), ("D.Zuiko", 136.6, 38, "inkmakerlens"), ("1:2.8", 91.2, 26.5, "inkwhite"), ("f=40mm", 38.3, 50.5, "inkwhite"), ("Lens", -18.6, 23, "inkwhite"), ("made", -55.5, 25.6, "inkwhite"), ("in", -84.6, 7.4, "inkwhite"), ("Japan", -113.8, 28.6, "inkwhite"))
-    for text, a, arc, zone in words:
-        make = lambda gap: lettering(text, 1.32, "NunitoSans", wght=760, spacing=gap)
-        x0, _, x1, _ = make(0).bounds
-        shape = make((math.radians(arc) * 11.62 - (x1 - x0)) / (len(text) - 1))
-        x0, _, x1, _ = shape.bounds
-        m.mesh(place(ring_text(shapely.affinity.translate(shape, -(x0 + x1) / 2, 0), 11.65, 42.09, at_angle=a), at=at), zone, shade="point")
+    names = (("O", 209.8), ("l", 203.5), ("y", 198.7), ("m", 191.3), ("p", 183.5), ("u", 176.5), ("s", 169.8), ("D", 153.8), (".", 149.5), ("Z", 143.4), ("u", 136.8), ("i", 131.3), ("k", 125.3), ("o", 119.7))
+    rest = (("1", 102.2), (":", 94.8), ("2", 86.4), (".", 83.3), ("8", 80.1), ("f", 63.1), ("=", 53.7), ("4", 43.5), ("0", 36.7), ("m", 26.3), ("m", 16.2), ("L", -9.0), ("e", -15.1), ("n", -21.5), ("s", -27.9))
+    rest += (("m", -46.1), ("a", -53.7), ("d", -60.2), ("e", -67.1), ("i", -81.7), ("n", -87.1), ("J", -100.6), ("a", -106.8), ("p", -113.3), ("a", -119.6), ("n", -125.9))
+    for letters, zone in ((names, "inkmakerlens"), (rest, "inkwhite")):
+        for letter, a in letters:
+            shape = lettering(letter, 1.27, "Archivo", wght=640, wdth=84)
+            x0, _, x1, _ = shape.bounds
+            m.mesh(place(ring_text(shapely.affinity.translate(shape, -(x0 + x1) / 2, 0), 11.68, 42.09, at_angle=a), at=at), zone, shade="point")
 
     # Stepped funnel down to the glass
     funnel = [(10.5, 42.0), (10.42, 41.6)]
     for i in range(10 if m.hero else 0):
-        r, z = 10.32 - i * 0.3, 41.35 - i * 0.62
-        funnel += [(r, z), (r - 0.05, z - 0.42), (r - 0.27, z - 0.5)]
-    ring([*funnel, (7.15, 34.9), (6.95, 34.2)], "funnel", bevel=0, smooth=20, segments=96)
-    m.lens(Glass(at=(AX, AY, 34.2), radius=7.0, bulge=1.1, depth=13, iris=5.3, blades=6, coats=("#2f3a86", "#27307a", "#7a6468"), strength=1.0))
+        r, z = 10.32 - i * 0.28, 41.35 - i * 0.62
+        funnel += [(r, z), (r - 0.05, z - 0.42), (r - 0.25, z - 0.5)]
+    ring([*funnel, (7.35, 34.9), (7.2, 34.3)], "funnel", bevel=0, smooth=20, segments=96)
+    m.lens(Glass(at=(AX, AY, 33.6), radius=9.6, bulge=1.8, depth=4.5, iris=7.4, blades=6, coats=("#050f38", "#07090e", "#7a6250"), strength=9))
 
 
-def sector(m, radius, z0, z1, a0, a1, zone):
-    """A smooth stretch of a ring."""
-    count = 48 if m.hero else 12
-    rows = []
-    for a in np.linspace(math.radians(a0), math.radians(a1), count):
-        line = [(radius - 0.3, z0 - 0.02), (radius - 0.1, z0), (radius, z0 + 0.12), (radius, z1 - 0.12), (radius - 0.1, z1), (radius - 0.3, z1 + 0.02)]
-        rows.append([(AX + r * math.cos(a), AY + r * math.sin(a), z) for r, z in line])
-    v, n, f = quads(rows)
-    out = v - [AX, AY, 0]
-    n = np.where(np.einsum("ij,ij->i", n, out * [1, 1, 0])[:, None] < 0, -n, n)
+def sector(m, line, a0, a1, zone):
+    """A smooth stretch of a ring with the given (r, z) profile."""
+    count = 49 if m.hero else 12
+    line = np.asarray(line, float)
+    way = np.gradient(line, axis=0)
+    normal = np.column_stack([way[:, 1], -way[:, 0]])
+    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+    angles = np.radians(np.linspace(a0, a1, count))
+    rows = [[(AX + r * math.cos(a), AY + r * math.sin(a), z) for r, z in line] for a in angles]
+    v, _, f = quads(rows)
+    n = np.array([[(p * math.cos(a), p * math.sin(a), q) for p, q in normal] for a in angles]).reshape(-1, 3)
     m.mesh(_outward(v, n, f), zone, shade="point")
 
 
 def focus_ring(m, at):
-    """A cone that widens toward the front, with twelve blocks of ten ribs cut into its front half."""
-    z0, z1, r0, r1, floor = 25.35, 34.76, 24.58, 25.58, 24.86
+    """A cone that widens toward the front, with twelve blocks of ten slots cut into its front half."""
+    z0, z1, r0, r1, floor = 25.35, 34.76, 24.58, 25.58, 25.02
     slope = (r1 - r0) / (z1 - z0)
     if not m.hero:
         m.turn([(24.3, z0), (r0, z0), (r1, z1), (23.3, z1)], "barrel", at=at, bevel=0.1, segments=48)
         return
-    lines = []  # angle, radius of the cut there
-    pitch = 1.95
+    cone = lambda z: r0 + (z - z0) * slope
+    cut = z0 + (floor - r0) / slope
+    m.turn([(24.3, z0 - 0.05), (r0 - 0.05, z0), (r0, z0 + 0.05), (floor, cut)], "barrel", at=at, bevel=0)
+    pitch, lean = 1.95, math.atan(slope)
+    lands, blocks = [], []
     for k in range(12):
         middle = 53.4 + 30 * k
+        # The smooth stretch after this block
+        angles = np.radians(np.linspace(middle + 5 * pitch, middle + 30 - 5 * pitch, 5))
+        profile = [(floor, cut), (cone(z1 - 0.12), z1 - 0.12), (r1 - 0.1, z1), (23.3, z1)]
+        tilt = [(math.cos(lean), -math.sin(lean)), (math.cos(lean), -math.sin(lean)), (0.25, 0.97), (0, 1)]
+        v, _, f = quads([[(r * math.cos(a), r * math.sin(a), z) for r, z in profile] for a in angles])
+        lands.append(_outward(v, np.array([(p * math.cos(a), p * math.sin(a), q) for a in angles for p, q in tilt]), f))
+        # Ten slots with upright walls, whose floors run level
+        line = []
         for i in range(10):
             a = middle + (i - 4.5) * pitch
-            lines += [(a - pitch / 2, None), (a - 0.12, floor), (a + 0.12, floor)]
-        lines.append((middle + 5 * pitch, None))
-        lines += [(middle + 5 * pitch + j * (30 - 10 * pitch) / 5, None) for j in range(1, 5)]
-    v, n, f = [], [], []
-
-    def patch(points, normals):
-        base = len(v)
-        v.extend(points)
-        n.extend(normals)
-        for i in range(1, len(points) - 1):
-            f.append((base, base + i, base + i + 1))
-
-    lean = math.atan(slope)
-    for (a, ra), (b, rb) in zip(lines, lines[1:] + [(lines[0][0] + 360, lines[0][1])]):
-        a, b = math.radians(a), math.radians(b)
-        spot = lambda t, r, z: np.array([r * math.cos(t), r * math.sin(t), z])
-        out = lambda t: np.array([math.cos(t) * math.cos(lean), math.sin(t) * math.cos(lean), -math.sin(lean)])
-        begin = lambda r: z1 if r is None else z0 + (r - r0) / slope
-        za, zb = begin(ra), begin(rb)
-        cone = lambda z: r0 + (z - z0) * slope
-        patch([spot(a, r0, z0), spot(b, r0, z0), spot(b, cone(zb), zb), spot(a, cone(za), za)], [out(a), out(b), out(b), out(a)])
-        ea, eb = r1 if ra is None else ra, r1 if rb is None else rb
-        if ra is not None or rb is not None:
-            corners = [spot(a, cone(za), za), spot(b, cone(zb), zb), spot(b, eb, z1), spot(a, ea, z1)]
-            corners = [c for i, c in enumerate(corners) if np.linalg.norm(c - corners[i - 1]) > 1e-6]
-            normal = np.cross(corners[1] - corners[0], corners[2] - corners[0])
-            normal /= np.linalg.norm(normal)
-            if normal @ out((a + b) / 2) < 0:
-                normal = -normal
-            patch(corners, [normal] * len(corners))
-        patch([spot(a, ea, z1), spot(b, eb, z1), spot(b, 23.3, z1), spot(a, 23.3, z1)], [np.array([0, 0, 1.0])] * 4)
-    mesh = _outward(np.array(v), np.array(n), np.array(f))
-    m.mesh(place(mesh, at=at), "barrel", shade="point")
-    m.turn([(24.3, z0 - 0.1), (r0, z0)], "barrel", at=at, bevel=0, shade="point")
+            line += [(a - pitch / 2, 0), (a - 0.5, 0), (a - 0.4, 1), (a + 0.4, 1), (a + 0.5, 0)]
+        line.append((middle + 5 * pitch, 0))
+        rows = []
+        for a, deep in line:
+            a, front = math.radians(a), mix(r1, floor, deep)
+            rows.append([(r * math.cos(a), r * math.sin(a), z) for r, z in ((floor, cut), (front, z1), (23.3, z1))])
+        g = np.array(rows)
+        q = np.stack([g[:-1, :-1], g[1:, :-1], g[1:, 1:], g[:-1, 1:]], 2).reshape(-1, 4, 3)
+        normal = np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1])
+        normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
+        blocks.append(kit._soften(q, normal, 20))
+    m.mesh(place(merge(lands), at=at), "barrel")
+    m.mesh(place(merge(blocks), at=at), "barrel", shade="point")
 
 
 def film_ring(m, at, ring, wrap):
     """The film speed ring, open at one side where the chosen number shows."""
-    ring([(23.95, 34.5), (23.95, 34.95), (23.5, 35.4), (23.5, 35.9)], "film", bevel=0.1)
+    ring([(23.95, 34.5), (23.95, 34.95), (23.5, 35.4), (23.5, 35.9)], "film", bevel=0.15)
     gap = (46.7, 56.3)
-    line = [(23.5, 35.7), (23.5, 38.6), (23.35, 38.95), (22.95, 39.15), (22.88, 39.4), (22.88, 40.1), (22.7, 40.25), (22.3, 40.25)]
+    line = [(23.5, 35.7), (23.5, 38.6), (23.35, 38.95), (22.95, 39.15), (22.9, 39.4), (22.9, 40.75), (22.75, 40.95), (22.3, 40.95)]
     if not m.hero:
         ring(line, "film", bevel=0.05, segments=48)
         return
-    line = [tuple(q) for q in rounded(line, 0.12)]
-    spots = np.linspace(math.radians(gap[1]), math.radians(gap[0] + 360), 121)
-    rows = [[(AX + r * math.cos(a), AY + r * math.sin(a), z) for r, z in line] for a in spots]
-    v, n, f = quads(rows)
+    line = [tuple(q) for q in rounded(line, 0.22)]
     d = np.array(line)
     t = np.gradient(d, axis=0)
     normal = np.column_stack([t[:, 1], -t[:, 0]])
     normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+    spots = np.linspace(math.radians(gap[1]), math.radians(gap[0] + 360), 97)
+    rows = [[(AX + r * math.cos(a), AY + r * math.sin(a), z) for r, z in line] for a in spots]
+    v, _, f = quads(rows)
     n = np.array([[(a * math.cos(s), a * math.sin(s), b) for a, b in normal] for s in spots]).reshape(-1, 3)
     m.mesh(_outward(v, n, f), "film", shade="point")
-    # The cut ends of the ring, and the silver barrel between them
+    # The cut ends of the ring, and the barrel between them
     for a, s in ((gap[0], 1), (gap[1], -1)):
         a = math.radians(a)
         shape = [*line, (22.3, 35.7)]
         q = np.array([(AX + r * math.cos(a), AY + r * math.sin(a), z) for r, z in shape])
-        normal = s * np.array([-math.sin(a), math.cos(a), 0])
+        side = s * np.array([-math.sin(a), math.cos(a), 0])
         tri = np.array([(len(q) - 1, i, i + 1) for i in range(len(q) - 2)])
-        m.mesh(_outward(q, np.tile(normal, (len(q), 1)), tri), "film", shade="point")
-    ring([(23.3, 36.0), (22.62, 36.2), (22.62, 40.3)], "silver", bevel=0.05)
-    wrap(engraved("100", 1.9, 0.26, spacing=0.2), 22.62, 38.6, 51.5, "lensink")
-    wrap(lettering("ASA", 1.45, "Archivo", wght=480, wdth=112, spacing=0.12), 23.5, 37.35, 40.9, "inkwhite")
+        m.mesh(_outward(q, np.tile(side, (len(q), 1)), tri), "film", shade="point")
+    ring([(23.2, 36.0), (23.2, 38.0), (23.05, 38.15), (22.6, 38.2)], "film", bevel=0.05)
+    ring([(22.64, 38.15), (22.64, 41.0)], "silver", bevel=0)
+    wrap(engraved("100", 1.3, 0.19, spacing=0.2), 22.64, 39.0, 51.5, "lensink")
+    wrap(lettering("ASA", 1.28, "Archivo", wght=600, wdth=108, spacing=0.12), 23.5, 37.4, 41.2, "inkwhite")
 
 
 def cells(m, at):
-    """The clear ring over the light cell: two rows of moulded lenses."""
+    """
+    The clear ring over the light cell: three rows of small moulded lenses, 36 to the turn, side
+    by side without gaps. Each gathers light at one edge and fades towards the other, and where it
+    looks past the cell it is dark. The fading is made with the normals: how far a spot leans
+    up or down sets how much of the light it catches.
+    """
     z = 38.75
-    m.turn([(20.95, z), (13.1, z)], "bed", at=at, bevel=0, segments=96 if m.hero else 40, marks=0)
-    count = 36
-    for row, (r0, r1) in enumerate(((13.55, 17.0), (17.15, 20.75))):
-        for i in range(count):
-            a = 8.7 + 10 * (i + 0.5)
-            shade = ("cell", "cellmid", "cell", "celldark")[(i * 7 + row * 3 + i // 5) % 4]
-            m.mesh(place(tile(r0, r1, a, 10.0, m.hero), at=(AX, AY, z)), shade, shade="point")
+    sides = 96 if m.hero else 40
+    m.turn([(21.0, z), (13.1, z)], "cellmid", at=at, bevel=0, segments=sides, marks=0)
+    parts = {zone: [] for zone in ("cell", "cellmid", "celldark")}
+    lean = (-2.0, -1.2, -0.7, -0.35, 0.0, 0.35)
+    levels = {"cell": (96, 112, 129, 143, 153, 163), "cellmid": (72, 87, 103, 111, 117, 128)}
+    dice = np.random.default_rng(35)
 
+    def put(k, points, light, toward=(1, 0), up=0.05, soft_=0.15):
+        """points are (how far across the lens, radius); light goes from one level to the other in the direction toward."""
+        shape = sg.Polygon([(u * 3, r) for u, r in points])
+        shape = shape.buffer(-soft_, join_style=2).buffer(soft_, 3) if m.hero and soft_ else shape
+        v, _, f = flat(shape, print=False)
+        if not len(f):
+            return
+        a, b = light if isinstance(light, tuple) else (light, light)
+        zone = "cell" if max(a, b) > 128 else "cellmid" if max(a, b) > 62 else "celldark"
+        if a != b and m.hero:
+            v, f = _divide(v, f, 1.0)
+        if zone == "celldark":
+            tip = np.full(len(v), -0.7 if 7.3 + 10 * k < 180 else -0.1)
+        else:
+            s = v[:, 0] / 3 * toward[0] + (v[:, 1] - 17) / 3 * toward[1]
+            s = (s - s.min()) / max(float(np.ptp(s)), 1e-6)
+            tip = np.interp(a + (b - a) * s, levels[zone], lean)
+        angle, r = np.radians(7.3 + 10 * k + v[:, 0] * 10 / 3), v[:, 1]
+        n = np.column_stack([np.zeros(len(v)), tip, np.ones(len(v))])
+        parts[zone].append(_outward(np.column_stack([AX + r * np.cos(angle), AY + r * np.sin(angle), np.full(len(v), z + up)]), n / np.linalg.norm(n, axis=1, keepdims=True), f))
 
-def tile(r0, r1, angle, wide, fine):
-    """One lens of the light cell: a cushion with a round outer edge."""
-    nu, nv = (6, 6) if fine else (2, 2)
-    half = math.radians(wide / 2 * 0.93)
-    rows = []
-    for u in np.linspace(-1, 1, nu + 1):
-        line = []
-        for w in np.linspace(0, 1, nv + 1):
-            far = r1 - (r1 - r0) * 0.2 * u * u
-            r = mix(r0, far, w)
-            a = math.radians(angle) + half * u
-            h = 0.62 * (1 - u * u) ** 0.6 * (1 - (2 * w - 1) ** 4) ** 0.6 + 0.02
-            line.append((r * math.cos(a), r * math.sin(a), h))
-        rows.append(line)
-    v, n, f = quads(rows)
-    n = np.where(n[:, 2:] < 0, -n, n)
-    return _outward(v, n, f)
+    box = lambda u0, u1, r0, r1: [(u0, r0), (u1, r0), (u1, r1), (u0, r1)]
+    for k in range(36):
+        t = (12.3 + 10 * k) % 360
+        if not m.hero:
+            put(k, box(0.0, 1.0, 17.1, 19.9), (150, 118))
+            put(k, box(0.0, 1.0, 14.9, 16.9), (72, 100) if t < 65 or t > 335 else (146, 112))
+            continue
+        go = float(dice.uniform(-8, 8))
+        base = lambda r0, r1, a, b, toward=(1, 0): put(k, box(0, 1, r0, r1), (a + go, b + go), toward, 0.03, 0)
+        over = lambda points, a, b, toward=(1, 0), soft_=0.15, up=0.06: put(k, points, (a + go, b + go), toward, up, soft_)
+        dark = lambda points, a=45, soft_=0.05: put(k, points, a, up=0.1, soft_=soft_)
+        # Outer row
+        if t >= 340 or t < 62:
+            base(17.05, 20.8, 124, 92, (1, 0.6))
+            over([(0.02, 17.4), (0.9, 17.4), (0.94, 18.7), (0.6, 19.5), (0.03, 19.3)], 158, 118, (1, 0.5), 0.3)
+            over([(0.56, 17.4), (0.7, 17.4), (0.42, 19.4), (0.32, 19.4)], 108, 118, (0, 1), 0, 0.08)
+            dark([(0.0, 17.2), (0.5, 17.05), (1.0, 17.2), (1.0, 17.42), (0.5, 17.24), (0.0, 17.42)], 55, 0)
+        elif t < 102:
+            base(17.05, 20.8, 122, 94, (1, 0.6))
+            over([(0.03, 19.6), (0.97, 19.6), (0.85, 20.2), (0.5, 20.45), (0.15, 20.2)], 132, 108, (1, 0.3))
+            over([(0.02, 17.1), (0.92, 17.1), (0.9, 18.3), (0.6, 19.1), (0.02, 19.3)], 152, 116, (1, 0.7), 0.4)
+        elif t < 165:
+            base(17.05, 20.8, 116, 92, (0.3, 1))
+            over([(0.02, 19.1), (0.98, 19.1), (0.92, 19.7), (0.5, 20.05), (0.08, 19.75)], 130, 108, (1, 0.4))
+            over([(0.01, 17.05), (0.94, 17.05), (0.95, 18.3), (0.76, 18.9), (0.03, 19.0)], 154, 116, (1, 0.6), 0.45)
+        elif t < 245:
+            base(17.05, 20.8, 120, 86, (0.2, 1))
+            over([(0.02, 17.95), (0.98, 17.95), (0.94, 18.6), (0.72, 19.25), (0.42, 19.65), (0.14, 19.6), (0.02, 19.2)], 158, 112, (1, -0.2), 0.12)
+            over([(0.5, 18.0), (0.62, 18.0), (0.4, 19.6), (0.3, 19.6)], 118, 124, (0, 1), 0, 0.08)
+            dark(box(0.02, 0.42, 17.1, 18.15) if t < 182 else [(0.12, 17.05), (0.88, 17.05), (0.68, 17.7), (0.5, 18.15), (0.3, 17.7)], 50)
+        elif t < 300:
+            base(17.05, 20.8, 128, 110, (1, 0.5))
+            over([(0.02, 17.12), (0.8, 17.12), (0.78, 17.9), (0.5, 18.35), (0.2, 18.3), (0.02, 17.9)], 156, 124, (1, 0.3), 0.15)
+            over([(0.05, 19.0), (0.95, 19.75), (0.95, 19.95), (0.05, 19.25)], 146, 132, (1, 0), 0)
+            if t < 275:
+                over(box(0.82, 0.98, 17.2, 18.2), 82, 92, (0, 1), 0.05, 0.08)
+        else:
+            base(17.05, 20.8, 140, 114, (1, 0.5))
+            over([(0.05, 17.35), (0.97, 17.2), (0.95, 18.0), (0.62, 18.65), (0.3, 18.4), (0.08, 17.8)], 160, 126, (1, 0.5), 0.12)
+            over([(0.2, 18.9), (0.32, 18.9), (0.78, 20.3), (0.66, 20.3)], 106, 112, (0, 1), 0, 0.08)
+        # Middle row
+        if t >= 340 or t < 15:
+            base(14.9, 17.05, 100, 78)
+            dark(box(0.32, 0.76, 15.1, 16.95), 48)
+        elif t < 62:
+            base(14.9, 17.05, 96, 124, (1, -0.5))
+            over([(0.58, 14.95), (1.0, 14.95), (1.0, 16.5), (0.86, 16.0)], 152, 118, (-1, 1), 0.02, 0.08)
+            dark([(0.08, 17.0), (0.94, 17.0), (0.82, 16.0), (0.62, 15.4), (0.42, 15.4), (0.2, 16.0)], 34, 0.1)
+        elif t < 102:
+            base(14.9, 17.05, 120, 100)
+            over([(0.03, 14.95), (0.98, 14.95), (0.98, 15.7), (0.62, 16.5), (0.2, 16.9), (0.03, 16.4)], 160, 118, (1, -0.4))
+            dark([(0.0, 17.0), (0.36, 17.0), (0.02, 16.15)], 50, 0)
+        elif t < 165:
+            base(14.9, 17.05, 90, 108)
+            over([(0.0, 14.9), (1.0, 14.9), (0.97, 15.6), (0.82, 16.2), (0.57, 16.65), (0.28, 16.88), (0.0, 16.9)], 158, 112, (1, -0.3), 0.08)
+        elif t < 245:
+            base(14.9, 17.05, 124, 104, (0.3, -1))
+            over([(0.0, 15.6), (1.0, 15.7), (1.0, 16.5), (0.0, 16.6)], 154, 134, (1, 0), 0)
+        elif t < 300:
+            base(14.9, 17.05, 136, 112, (1, -0.4))
+            over([(0.04, 15.6), (0.9, 15.6), (0.6, 16.6), (0.04, 16.75)], 146, 124, (1, 0.4), 0.25)
+        else:
+            base(14.9, 17.05, 126, 98, (1, -0.4))
+            over([(0.1, 15.2), (0.3, 15.2), (0.85, 16.8), (0.65, 16.8)], 138, 122, (0, 1), 0.05)
+        # Inner row, half in the shade of the name ring
+        if t >= 330 or t < 62:
+            put(k, box(-0.01, 1.01, 13.1, 14.6), 55, up=0.04, soft_=0)
+        elif t >= 300:
+            base(13.1, 14.75, 98, 74, (0.2, 1))
+        else:
+            base(13.1, 14.9, 146, 118)
+            if 95 < t < 200:
+                over(box(0.8, 1.0, 13.4, 14.4), 92, 80, (0, 1), 0.02)
+    for zone, found in parts.items():
+        if found:
+            m.mesh(merge(found), zone, shade="point")
+    m.turn([(21.0, z + 0.14), (20.68, z + 0.14)], "celldark", at=at, bevel=0, segments=sides, marks=0)
 
 
 # -- Signs for the distance ------------------------------------------------

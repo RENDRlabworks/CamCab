@@ -11,22 +11,22 @@ from kit import _divide, _outward, _soften
 from parts import *
 
 ZONES = {
-    "plate": "black-chrome",
-    "foot": "black-chrome",
-    "control": "black-chrome#3f3f41",
-    "tip": "plastic-smooth",
-    "skin": "creased#1f1d23",
+    "plate": "black-chrome#464445",
+    "foot": "black-chrome#3d3b3d",
+    "control": "black-chrome#414044",
+    "tip": "plastic-smooth#2b2732",
+    "skin": "creased#1a1722",
     # Smooth field in the covering that carries the country
     "field": "matte-black#141416",
     "door": "satin-black",
     "disc": "satin-black",
     "eye": "window-frame#4b3e37",
     "insert": "plastic-grey#3a3a40",
-    "black": "matte-black",
+    "black": "matte-black#211f25",
     "gloss": "gloss-black",
     "void": "void",
-    "lug": "chrome-clean",
-    "nickel": "nickel",
+    "lug": "chrome-clean#bcb9ba",
+    "nickel": "nickel#cac6c5",
     "button": "aluminium#e4e5e7",
     "reddot": "enamel-red",
     "counter": "dial-white",
@@ -35,9 +35,10 @@ ZONES = {
     "sky": "window-eye#f2f1fa",
     "strip": "window-eye#c3d6e0",
     "frost": "frosted#62626b",
-    "barrel": "matte-black#0c0c0f",
-    "inner": "lens-black",
-    "flange": "chrome-bright",
+    "ribbed": "frosted-coarse#707078",
+    "barrel": "matte-black#302e33",
+    "inner": "lens-black#38373c",
+    "flange": "chrome-bright#bdbdbe",
     # The badge and the names, left out when the body stands in for another camera
     "markmaker": "enamel-red#b81526",
     "markmakerscript": "enamel-white",
@@ -47,7 +48,6 @@ ZONES = {
     "inkmakerlens": "ink-white",
     "inkmodelserial": "ink-black",
     "ink": "ink-white",
-    "inkdial": "ink-white",
     "inkflash": "ink-yellow#d18d2f",
     "inklens": "ink-white",
     "inkfeet": "ink-yellow#e39a2c",
@@ -317,9 +317,10 @@ def windows(m):
     if m.hero:
         pitch, up = 1.39, np.linspace(y0, y1, 9)
         for i in range(math.ceil((x1 - x0) / pitch)):
-            a, b, c = (min(x0 + i * pitch + d, x1) for d in (0, 0.34, pitch))
-            m.mesh(sheet([[(px, py, pz) for py in up] for px, pz in ((a, 15.8), (b, 16.2))]), "sky", shade="point")
-            m.mesh(sheet([[(px, py, pz) for py in up] for px, pz in ((b, 16.2), ((b + c) / 2, 16.0), (c, 15.8))]), "frost", shade="point")
+            a, b, d, c = (min(x0 + i * pitch + d, x1) for d in (0, 0.09, pitch - 0.1, pitch))
+            m.mesh(sheet([[(px, py, pz) for py in up] for px, pz in ((a, 15.7), (b, 16.2))]), "sky", shade="point")
+            m.mesh(sheet([[(px, py, pz) for py in up] for px, pz in ((b, 16.2), ((b + d) / 2, 15.98), (d, 15.74))]), "ribbed", shade="point")
+            m.mesh(sheet([[(px, py, pz) for py in up] for px, pz in ((d, 15.74), (c, 15.7))]), "window", shade="point")
     else:
         m.mesh(place(flat(sg.box(*pane), print=False), at=(0, 0, 16.0)), "frost")
 
@@ -676,7 +677,7 @@ def film_dial(m, x, y, z):
     """Film speed, set to 100 ISO, 21 degrees."""
     top = 2.25
 
-    def on(shape, height=top, zone="inkdial"):
+    def on(shape, height=top, zone="inklens"):
         # Drawn as seen from behind, around the middle of the dial
         m.mesh(label(shape, (x, y, z - height), "-z"), zone, shade="point")
 

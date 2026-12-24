@@ -14,23 +14,23 @@ from parts import *
 # Names of the maker and of the model live in zones of their own, so the app can hide them:
 # "inkmaker*" and "markmaker*" say who made it, "inkmodel*" and "markmodel*" which model it is.
 ZONES = {
-    "black": "satin-black#16161b",
+    "black": "satin-black~0.92#130b13",
     "gloss": "enamel-new",
-    "case": "matte-black#08080a",
-    "crinkle": "plastic*1.8",
-    "hide": "pebbled@0.75*1.4#232427",
-    "skin": "pebbled#2e2d31",
+    "case": "matte-black~0.52#0b0b0f",
+    "crinkle": "plastic*1.8~0.54#0d0b10",
+    "hide": "pebbled@0.75*1.4#423f44",
+    "skin": "pebbled#363338",
     "barrel": "satin-black#16161b",
-    "knob": "plastic-smooth",
+    "knob": "plastic-smooth~0.45#0d0b10",
     "matte": "matte-black",
     "void": "void",
-    "bright": "chrome-bright",
+    "bright": "chrome-bright#bbbdc5",
     "turned": "chrome-turned",
-    "name": "lens-black",
+    "name": "lens-black#23222a",
     "line": "enamel-white",
     "frostedlight": "frosted#c3c4c6",
     "frosteddark": "frosted#5d5a59",
-    "ring": "chrome-bright",
+    "ring": "chrome-bright#d1d1da",
     "steelbrown": "steel#7a6a5c",
     "clearedge": "enamel-white#b9b8bd",
     "clearpane": "enamel-white#76747d",
@@ -646,8 +646,8 @@ def lenses(m):
         write(text, height, middle, 14.05, VIEW, zone, gap)
     for text, height, middle, zone, gap in (("Yashinon", 2.05, 148.3, "inkmakerlens", 0.4), ("1:3.5", 2.05, 33.5, "inkmodellens", 0.36), ("f=80mm", 2.05, -83, "inkmodellens", 0.48)):
         write(text, height, middle, 12.48, TAKE, zone, gap)
-    glass(m, Glass(at=(*VIEW, 59.6), radius=20, depth=5, iris=14.6, blades=24, coats=("#4b4162", "#6a5468", "#765f62"), strength=0.67), 13.45, 2.4)
-    glass(m, Glass(at=(*TAKE, 59.6), radius=18, depth=5, iris=13.2, blades=24, coats=("#6a5a5c", "#7a6256", "#84705f"), strength=0.6), 11.35, 1.9)
+    glass(m, Glass(at=(*VIEW, 59.6), radius=20, depth=5, iris=14.6, blades=24, coats=("#66566b", "#8e6d71", "#9d7b6b"), strength=0.67), 13.45, 2.4)
+    glass(m, Glass(at=(*TAKE, 59.6), radius=18, depth=5, iris=13.2, blades=24, coats=("#9b8d95", "#b2998b", "#c0ae99"), strength=0.6), 11.35, 1.9)
 
 
 def bayonet(m, at, outer, inner):

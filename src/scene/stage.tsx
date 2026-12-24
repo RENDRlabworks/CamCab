@@ -276,7 +276,7 @@ export function Stage() {
 
     const glow = smooth(0.12, 0.95, out) * now.dim.value * now.here.value;
     material.grounded = 1 - smooth(0, 0.3, out);
-    material.glow = glow * (theme === "light" ? 0.25 : 0.4);
+    material.glow = glow * (theme === "light" ? 0.14 : 0.4);
     if (lift.id !== null) lift.amount = smooth(0, 0.3, out);
 
     const ratio = viewport.dpr;

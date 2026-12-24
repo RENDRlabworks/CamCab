@@ -15,17 +15,17 @@ from parts import *
 # "inkmaker*" and "markmaker*" say who made it, "inkmodel*" and "markmodel*" which model it is.
 ZONES = {
     "black": "satin-black#16161b",
-    "gloss": "enamel-new",
-    "crinkle": "plastic*1.8",
-    "skin": "pebbled@0.8*0.7",
-    "panel": "creased",
-    "knob": "plastic-smooth",
+    "gloss": "enamel-new#353838",
+    "crinkle": "plastic*1.8~0.89#0d0b0b",
+    "skin": "pebbled@0.8*1.3#414140",
+    "panel": "pebbled@0.8*1.3#303134",
+    "knob": "plastic-smooth~0.88#0f0b0c",
     "matte": "matte-black",
     "void": "void",
-    "chrome": "chrome",
+    "chrome": "chrome#f9f9f9",
     "bright": "chrome-bright",
-    "turned": "chrome-turned",
-    "nickel": "nickel#9c9894",
+    "turned": "chrome-turned#f0efed",
+    "nickel": "nickel#aaa295",
     "silver": "silver-paint",
     "brass": "brass#8a6f45",
     "white": "enamel-white",
@@ -36,15 +36,15 @@ ZONES = {
     "inkmodel": "ink-white",
     "markmaker": "enamel-white",
     "markmodel": "enamel-white",
-    "barrel": "satin-black#16161b",
-    "ring": "gloss-black",
+    "barrel": "enamel-deep",
+    "ring": "gloss-black~0.73#0b0d11",
     "lensink": "ink-white#e9e2cf",
     "lensred": "ink-red",
     "red": "enamel-red",
     "pink": "ink-red#c8536a",
     "inkcyan": "ink-white#5cb6c8",
     "dialink": "ink-white",
-    "paper": "enamel-white#c9cac8",
+    "paper": "enamel-white#9e9ea0",
     "plate": "chrome",
     "markmakerside": "chrome",
     "markmodelside": "chrome",
@@ -903,11 +903,11 @@ def taking_lens(m):
     ring_letters(m, at, "f=80mm", (267.8, 259.7, 252.0, 244.5, 236.7, 228.3), "inkmodellens")
     ring_letters(m, at, "No.684295", (202.9, 196.7, 193.3, 186.3, 179.6, 172.6, 165.4, 159.2, 152.2), "inkmodellens")
     notches(m, at, (142.6, 323.8), (208.9, 32.3))
-    glass(m, Glass(at=(*at, 47.5), radius=18, depth=9, iris=13.2, blades=24, coats=AMBER, strength=1.0), 13.4, 2.2)
+    glass(m, Glass(at=(*at, 47.5), radius=18, depth=9, iris=13.2, blades=24, coats=AMBER, strength=1.3), 13.4, 2.2)
     shutter_levers(m)
 
 
-AMBER = ("#a08a66", "#b29a72", "#c2ab82")
+AMBER = ("#bfa886", "#d4ba95", "#e7cfaa")
 
 
 def shutter_levers(m):
@@ -959,7 +959,7 @@ def viewing_lens(m):
     ring_letters(m, at, "f=80mm", (23.2, 15.3, 7.6, 1.0, 353.8, 345.1), "inkmodellens")
     ring_letters(m, at, "No.681370", (318.6, 311.6, 307.5, 303.8, 297.0, 289.8, 282.2, 275.0, 267.7), "inkmodellens")
     notches(m, at, (76.3, 255.5), (199.0,))
-    glass(m, Glass(at=(*at, 47.5), radius=18, depth=9, iris=13.2, blades=24, coats=AMBER, strength=1.0), 13.4, 2.2)
+    glass(m, Glass(at=(*at, 47.5), radius=18, depth=9, iris=13.2, blades=24, coats=AMBER, strength=1.3), 13.4, 2.2)
 
 
 def glass(m, spec, radius, bulge):

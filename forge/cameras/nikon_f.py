@@ -11,18 +11,17 @@ from kit import *
 from parts import *
 
 ZONES = LENS_ZONES | {
-    "paint": "enamel-deep",
-    "front": "enamel-deep",
-    "bottom": "enamel-deep",
-    "door": "enamel-deep",
-    "knob": "enamel-new",
+    "paint": "enamel-worn~0.98#070404",
+    "front": "enamel-worn~0.75#0a0c0a",
+    "bottom": "enamel-worn",
+    "door": "enamel-worn",
+    "knob": "enamel-worn~0.84#171e23",
     "dial": "matte-black",
-    "skin": "dimpled",
-    "silver": "aluminium",
+    "skin": "dimpled@0.92",
+    "silver": "aluminium#b9bdbf",
     "bright": "chrome-bright",
-    "turned": "chrome-turned",
+    "turned": "chrome-turned#d3d6d8",
     "eye": "window-blue#0c1840",
-    "markworn": "brass#b0926f",
     "ivory": "enamel-white#e6dfcb",
     "ink": "ink-white#e9e2cf",
     "inkmaker": "ink-white#efe9d8",
@@ -42,8 +41,6 @@ ROLES = {
     "ink": ["ink", "inkmaker", "inkmakertop", "inkmodel"],
     "skin": ["skin"],
 }
-# The brass that shows through the paint
-FINISHES = {name: {"markworn": "chrome"} for name in ("chrome", "two-tone", "tan", "oxblood", "forest", "navy")}
 
 # Height of the seam under the top plate, and of its deck
 SEAM, DECK = 62.35, 71.1
@@ -112,7 +109,7 @@ FRONT_BEVEL = np.array([0.694, 0.0, 0.72])
 BACK_BEVEL = np.array([0.72, 0.0, -0.694])
 
 
-def octagon(grow, y0, y1, *, radius=0.45):
+def octagon(grow, y0, y1, *, radius=0.9):
     """The body from above: a long box with its four corners cut off. grow makes it larger all round."""
     shape = sg.Polygon(HALF + [(-x, z) for x, z in reversed(HALF)]).buffer(grow, join_style="mitre")
     seen = Plane(origin=(0, y0, 0), x_dir=(1, 0, 0), z_dir=(0, 1, 0))
@@ -172,7 +169,7 @@ def on_end(side, z0, z1, y0, y1, r):
 def shell(m):
     # Base plate
     base = octagon(0, 0, 5.82)
-    base = soft(base, edges_at(base, 0), 0.45)
+    base = soft(base, edges_at(base, 0), 0.7)
     base = fine(m, base, edges_at(base, 5.82), 0.12)
     if m.hero:
         # Hollows for the film dial, the socket and the key
@@ -191,7 +188,7 @@ def shell(m):
 
     # Top plate, with a step at the back under the eyepiece
     top = octagon(0, SEAM, DECK) + top_wings()
-    top = soft(top, [e for e in edges_at(top, DECK) if e.length > 1], 0.4)
+    top = soft(top, [e for e in edges_at(top, DECK) if e.length > 1], 0.7)
     top -= block(1.9, 24.1, 60, 65.45, -20, -15)
     m.add(fine(m, top, edges_at(top, SEAM), 0.12), "paint")
     m.add(block(1.98, 24.02, 60, 65.35, -17.48, -12), "paint")
@@ -235,7 +232,7 @@ def housing(m):
     m.add(extrude(Plane(origin=(0, 0, 20)) * trapezoid(-0.5), amount=3), "void")
 
     front = extrude(Plane(origin=(0, 0, 21.95)) * trapezoid(corner=0.8), amount=FACE - 21.95)
-    front = soft(front, [e for e in front.edges() if e.bounding_box().min.Z > FACE - 0.01], 0.35)
+    front = soft(front, [e for e in front.edges() if e.bounding_box().min.Z > FACE - 0.01], 0.6)
     front = fine(m, front, [e for e in front.edges() if e.bounding_box().max.Z < 21.96], 0.12)
     m.add(front, "front")
     for x, y, z, turn, axis in ((housing_sides(10)[0], 10.1, 24.6, 70, "-x"), (housing_sides(10)[1], 10.4, 24.1, -20, "x")):
@@ -280,7 +277,7 @@ def prism(m):
     plain = pyramid()
     ridges = [e for e in plain.edges() if e.bounding_box().max.Y > 78 and e.bounding_box().min.Y > 71]
     tip = plain.bounding_box().max.Y - 0.42
-    frame = soft(plain, ridges, 0.35) & block(-60, 60, 60, tip, -60, 60)
+    frame = soft(plain, ridges, 0.65) & block(-60, 60, 60, tip, -60, 60)
     m.add(frame - (finder_panel() - Pos(0, -0.6, 0) * plain), "paint")
     m.add(finder_panel(0.12) & Pos(0, -0.12, 0) * soft(plain, ridges, 0.8 if m.hero else 0.35), "skin")
     if m.hero:
@@ -773,7 +770,7 @@ def uneven(s, seed):
     return out
 
 
-def bare(m, path, first, second, r, *, amount=0.3, width=0.8, flare=0.5, seed=0, zone="markworn", step=0.55):
+def bare(m, path, first, second, r, *, amount=0.3, width=0.8, flare=0.5, seed=0, zone="markbare", step=0.55):
     """
     Bare metal along an edge that lost its paint. path runs along the edge as if it were sharp, first
     and second are the directions its two faces look (one for all points or one each) and r is how far
@@ -828,8 +825,8 @@ def bare(m, path, first, second, r, *, amount=0.3, width=0.8, flare=0.5, seed=0,
 
 
 def wear(m):
-    """The brass that shows along the edges of the painted parts, and the bare steel on the back."""
-    up, down = (0, 1, 0), (0, -1, 0)
+    """Bare steel on the back. Brass on the edges of the paint is drawn by the surface."""
+    down = (0, -1, 0)
     ring = HALF + [(-x, z) for x, z in reversed(HALF)]
     sides = []
     for (x0, z0), (x1, z1) in zip(ring, ring[1:] + ring[:1]):
@@ -837,42 +834,11 @@ def wear(m):
         n *= np.sign(n @ [x0 + x1, 0, z0 + z1 + 2.7])
         sides.append((np.array([x0, z0]), np.array([x1, z1]), n / np.linalg.norm(n)))
     at = lambda q, y: (q[0], y, q[1])
-    for i, (a, b, n) in enumerate(sides):
-        # Base plate: all round below, and the upright corners
-        bare(m, [at(a, 0), at(b, 0)], n, down, 0.45, amount=0.44, width=0.6, seed=10 + i)
-        before = sides[i - 1][2]
-        bare(m, [at(a, 0.2), at(a, 5.8)], before, n, 0.45, amount=0.22, width=0.9, flare=0.45, seed=30 + i)
-        bare(m, [at(a, 5.82), at(b, 5.82)], n, up, 0.12, amount=-0.12, width=0.4, flare=0.5, seed=50 + i)
-        # Top plate: its upright corners, and the edge around the deck
-        bare(m, [at(a, SEAM), at(a, DECK)], before, n, 0.45, amount=0.24, width=0.8, flare=0.5, seed=70 + i)
-        bare(m, [at(a, 56.7), at(a, SEAM - 0.1)], before, n, 0.45, amount=-0.1, width=0.8, flare=0.6, seed=90 + i)
-        if i == len(sides) - 1:
-            # The front is broken by the housing
-            for (p, q), seed in (((-66.0, -18.6), 110), ((43.4, 66.0), 111)):
-                bare(m, [(p, DECK, 14.9), (q, DECK, 14.9)], n, up, 0.4, amount=0.26, width=0.6, seed=seed)
-        else:
-            bare(m, [at(a, DECK), at(b, DECK)], n, up, 0.4, amount=0.2, width=0.6, seed=120 + i)
-    finder_wear(m)
-    # Name plate and the lower corners of the housing
-    plate = [(-14.6, 66.0, 31.3), (39.1, 66.0, 31.3), (38.4, 78.4, 30.9), (-14.2, 78.4, 30.9)]
-    for i, side in enumerate((down, (1, 0.05, 0), up, (-1, 0.03, 0))):
-        bare(m, [plate[i], plate[(i + 1) % 4]], (0, 0.03, 1), side, 0.18, amount=0.2 if i != 1 else 0.1, width=0.35, flare=0.4, seed=140 + i)
-    x0, x1 = housing_sides(3.9)
-    bare(m, [(x0 + 0.6, 3.9, FACE), (x1 - 0.6, 3.9, FACE)], (0, 0, 1), down, 0.35, amount=-0.12, width=0.5, flare=0.5, seed=150)
-    for side, x, y0, y1 in ((-1, 0, 4.6, 66), (1, 1, 4.6, 66)):
-        line = [(housing_sides(y)[x], y, FACE) for y in (y0, y1)]
-        bare(m, line, (0, 0, 1), (side, 0, 0), 0.35, amount=-0.2, width=0.5, flare=0.6, seed=152 + side)
-    # Rims of the counter, the rewind knob and the collar of the release
-    for (x, z), r, y, amount, seed in (((-59.0, -1.6), 9.45, 82.0, 0.62, 160), ((-59.0, -1.6), 10.4, 79.42, 0.0, 161), ((58.2, -1.4), 8.98, 80.2, 0.5, 162), ((-39.9, -8.2), 6.7, 79.95, 0.0, 163)):
-        t_ = np.linspace(0, 2 * math.pi, 90)
-        out = np.column_stack([np.cos(t_), np.zeros(90), np.sin(t_)])
-        slant = out * 0.93 + [0, 0.37, 0] if r == 9.45 else out
-        bare(m, out * r + [x, y, z], slant, up, 0.15, amount=amount, width=0.35, flare=0, seed=seed, step=0.7)
     # Bare steel on the rails of the back, which stands out a little, and around the eyepiece
     for i in (2, 3, 4):
         a, b, n = sides[i]
         a, b = (q + 0.08 * (n + other)[[0, 2]] / (1 + n @ other) for q, other in ((a, sides[i - 1][2]), (b, sides[i + 1][2])))
-        bare(m, [at(a, 6.05), at(b, 6.05)], n, down, 0.35, amount=0.3, width=0.3, flare=0.3, seed=170 + i, zone="markbare")
+        bare(m, [at(a, 6.05), at(b, 6.05)], n, down, 0.35, amount=0.3, width=0.3, flare=0.3, seed=170 + i)
         s = np.linspace(0, 1, int(np.linalg.norm(b - a) / 0.6) + 2)
         far = np.minimum(s, 1 - s) * np.linalg.norm(b - a)
         for y, amount, wide in ((53.05, -0.12, 0.15), (49.86, 0.0, 0.2), (8.8, -0.05, 0.15)):
@@ -884,32 +850,4 @@ def wear(m):
         for q in np.radians(np.linspace(a0, a0 + 90, 7)):
             out.append([math.cos(q), math.sin(q), 0])
             path.append([cx + 1.5 * out[-1][0], cy + 1.5 * out[-1][1], -21.2])
-    bare(m, [*path, path[0]], (0, 0, -1), [*out, out[0]], 0.35, amount=0.62, width=0.45, flare=0, seed=190, zone="markbare")
-
-
-def finder_wear(m):
-    """The ridges of the finder, from the tip forward and round to the back."""
-    face = lambda q, s=1: np.array([q[0] * s, q[1], q[2]], float)
-    unit = lambda q: q / np.linalg.norm(q)
-
-    def meet(*planes):
-        p = np.array(planes, float)
-        return np.linalg.solve(p[:, :3], p[:, 3])
-
-    tip = meet(ROOF, (-ROOF[0], *ROOF[1:]), FACET)
-    low, shoulder, middle, behind, top = (meet(*q) for q in ((ROOF, FACET, BAND), (ROOF, WALL, BAND), (ROOF, WALL, WALL_BEHIND), (ROOF, WALL_BEHIND, REAR), (ROOF, SLOPE, REAR)))
-    for s in (-1, 1):
-        put = lambda *points: [np.array(q) * [s, 1, 1] + [AX, 0, 0] for q in points]
-        roof, wall, wall2 = (unit(face(q, s)) for q in (ROOF, WALL, WALL_BEHIND))
-        facet, band, rear = (unit(face(q)) for q in (FACET, BAND, (0, 0, -1)))
-        base = 200 + 20 * (s > 0)
-        bare(m, put(tip, low), roof, facet, 0.35, amount=0.25, width=0.7, flare=0.5, seed=base)
-        bare(m, put(low, shoulder), roof, band, 0.35, amount=0.2, width=0.6, flare=0.4, seed=base + 1)
-        bare(m, put(shoulder, (shoulder[0], 72.0, 28.45)), band, wall, 0.35, amount=0.1, width=0.6, flare=0.4, seed=base + 2)
-        bare(m, put(shoulder, middle), roof, wall, 0.35, amount=-0.05, width=0.5, flare=0.4, seed=base + 3)
-        bare(m, put(middle, behind), roof, wall2, 0.35, amount=-0.1, width=0.5, flare=0.4, seed=base + 4)
-        bare(m, put(behind, top), roof, rear, 0.35, amount=0.12, width=0.6, flare=0.5, seed=base + 5)
-        bare(m, put(behind, (behind[0], 72.0, -16.3)), wall2, rear, 0.35, amount=0.05, width=0.6, flare=0.4, seed=base + 6)
-    bare(m, [low * [-1, 1, 1] + [AX, 0, 0], low + [AX, 0, 0]], facet, band, 0.35, amount=0.2, width=0.45, flare=0.4, seed=240)
-    slope = unit(face(SLOPE))
-    bare(m, [top * [-1, 1, 1] + [AX, 0, 0], top + [AX, 0, 0]], slope, rear, 0.35, amount=0.05, width=0.5, flare=0.5, seed=241)
+    bare(m, [*path, path[0]], (0, 0, -1), [*out, out[0]], 0.35, amount=0.62, width=0.45, flare=0, seed=190)

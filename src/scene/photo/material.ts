@@ -90,7 +90,7 @@ in vec4 vTurn;
 in vec2 vUv;
 centroid in vec2 vOpen;
 flat in vec4 fA; // colour, roughness
-flat in vec4 fB; // metal, coat, coat roughness, wear
+flat in vec4 fB; // metal (below zero: none, and how much it shines), coat, coat roughness, wear
 flat in vec4 fC; // pattern layer, repeat in mm, bump, kind
 uniform samplerCube uEnv;
 uniform float uEnvTop;
@@ -145,7 +145,17 @@ vec2 returned(float rough, float nv) {
 }
 
 vec3 stepX, stepY; // how far the next pixel is on the model
-/** Reads the covering on one of six planes: three sides, three slopes. Neighbouring pixels may read another one. */
+/** Reads a covering where this point lies on the sheet it was cut from, see forge/unroll.py. */
+vec4 pressed(vec3 n, out vec3 slope) {
+  vec2 sheet = vec2(dot(vTurn.xy, vec2(65280.0, 255.0)), dot(vTurn.zw, vec2(65280.0, 255.0))) / (128.0 * fC.y);
+  vec3 v = normalize(cross(n, length(n.xz) < 0.25 ? vec3(1.0, 0.0, 0.0) : vec3(n.z, 0.0, -n.x)));
+  vec3 u = cross(v, n), dx = stepX * SOFT / fC.y, dy = stepY * SOFT / fC.y;
+  vec4 g = textureGrad(uGrain, vec3(sheet, fC.x), vec2(dot(dx, u), dot(dx, v)), vec2(dot(dy, u), dot(dy, v)));
+  slope = (u * (g.x - 0.5) + v * (g.y - 0.5)) * 4.0;
+  return g;
+}
+
+/** Reads the grain of metal on one of six planes: three sides, three slopes. Neighbouring pixels may read another one. */
 vec4 pattern(int face, out vec3 slope) {
   vec3 s = sign(vNormal), u = vec3(1.0, 0.0, 0.0), v = vec3(0.0, 1.0, 0.0);
   if (face == 0 || face == 5) u = vec3(0.0, 0.0, 1.0);
@@ -158,6 +168,27 @@ vec4 pattern(int face, out vec3 slope) {
   slope = (u * (g.x - 0.5) + v * (g.y - 0.5)) * 4.0;
   return g;
 }
+
+#define USED ${GRAINS.indexOf("used")}.0
+
+#ifdef HERO
+#define HAIR_PAINT 0.13
+#define HAIR_METAL 0.14
+#define TARNISH 0.015
+#define DUST 0.05
+#define FILM 0.004
+#define GRIME 0.5
+/** Marks that years of use leave on paint and metal. */
+vec4 used(out vec3 slope) {
+  vec3 a = abs(vNormal), u = vec3(1.0, 0.0, 0.0), v = vec3(0.0, 1.0, 0.0);
+  if (a.x > max(a.y, a.z)) u = vec3(0.0, 0.0, 1.0);
+  if (a.y > max(a.x, a.z)) v = vec3(0.0, 0.0, 1.0);
+  vec3 q = vModel / 43.0, dx = stepX * SOFT / 43.0, dy = stepY * SOFT / 43.0;
+  vec4 g = textureGrad(uGrain, vec3(dot(q, u) + 0.31 * u.z, dot(q, v) + 0.57 * v.z, USED), vec2(dot(dx, u), dot(dx, v)), vec2(dot(dy, u), dot(dy, v)));
+  slope = (u * (g.x - 0.5) + v * (g.y - 0.5)) * 4.0;
+  return g;
+}
+#endif
 
 ${GLASS_GLSL}
 
@@ -177,7 +208,8 @@ void main() {
   stepY = dFdy(vModel);
   vec3 colour = fA.rgb;
   float rough = fA.a;
-  float metal = fB.x;
+  float metal = max(fB.x, 0.0);
+  float shine = fB.x < 0.0 ? -fB.x : 1.0;
   float coat = fB.y;
   float coatRough = fB.z;
 
@@ -197,25 +229,30 @@ void main() {
   vec3 flatModel = nModel;
   float slow = 0.5;
   if (fC.x > -0.5) {
-    // The pattern lies on the sides of the model and on the slopes halfway between them
-    vec3 a = abs(nModel);
-    float faces[6] = float[6](a.x, a.y, a.z, (a.y + a.z) * 0.7071, (a.x + a.z) * 0.7071, (a.x + a.y) * 0.7071);
-    int first = 0, second = -1;
-    for (int i = 1; i < 6; i++) if (faces[i] > faces[first]) first = i;
     vec3 slope;
-    vec4 g = pattern(first, slope);
+    vec4 g;
+    if (metal < 0.5) {
+      g = pressed(normalize(vNormal), slope);
+    } else {
+      // The grain of metal lies on the sides of the model and on the slopes halfway between them
+      vec3 a = abs(nModel);
+      float faces[6] = float[6](a.x, a.y, a.z, (a.y + a.z) * 0.7071, (a.x + a.z) * 0.7071, (a.x + a.y) * 0.7071);
+      int first = 0, second = -1;
+      for (int i = 1; i < 6; i++) if (faces[i] > faces[first]) first = i;
+      g = pattern(first, slope);
 #ifdef HERO
-    // Between two of them there is a quick hand-over. On the shelf a pebble is two pixels wide and nobody sees the seam
-    for (int i = 0; i < 6; i++) if (i != first && (second < 0 || faces[i] > faces[second])) second = i;
-    float other = pow(faces[second] / faces[first], 30.0);
-    if (other > 0.02) {
-      vec3 slope2;
-      vec4 g2 = pattern(second, slope2);
-      other /= 1.0 + other;
-      slope = mix(slope, slope2, other);
-      g = mix(g, g2, other);
-    }
+      // Between two of them there is a quick hand-over. On the shelf nobody sees the seam
+      for (int i = 0; i < 6; i++) if (i != first && (second < 0 || faces[i] > faces[second])) second = i;
+      float other = pow(faces[second] / faces[first], 30.0);
+      if (other > 0.02) {
+        vec3 slope2;
+        vec4 g2 = pattern(second, slope2);
+        other /= 1.0 + other;
+        slope = mix(slope, slope2, other);
+        g = mix(g, g2, other);
+      }
 #endif
+    }
     float high = g.z;
     slow = g.w;
     slope -= nModel * dot(slope, nModel);
@@ -228,30 +265,52 @@ void main() {
       colour *= mix(0.66, 1.0, high);
     }
   }
+  float worn = abs(fB.w);
 #ifdef HERO
-  else {
-    vec3 q = vModel / 41.0;
-    slow = texture(uGrain, vec3(q.xy + q.z, 2.0)).w;
-  }
-  // Handling: a slow, uneven sheen, stronger on paint and glass than on metal
-  float smudge = slow - 0.5;
-  rough = clamp(rough + smudge * mix(0.13, 0.035, metal), 0.03, 1.0);
-  coatRough = clamp(coatRough + smudge * 0.12, 0.02, 1.0);
-
-  if (fB.w > 0.0) {
-    // Paint goes first on edges that are touched
-    float edge = baked.y;
-    float nick = texture(uGrain, vec3(vModel.xy / 17.0 + vModel.z / 13.0, 2.0)).w * 0.7 + slow * 0.5;
-    float bare = smoothstep(0.62, 0.86, edge + (nick - 0.6) * 0.9) * fB.w;
-    colour = mix(colour, vec3(0.62, 0.46, 0.24), bare);
-    metal = mix(metal, 1.0, bare);
-    rough = mix(rough, 0.34, bare);
-    coat *= 1.0 - bare;
+  float haze = 0.0;
+  if (fC.w < 0.5) {
+    // Signs of use: hairlines, dust, and smudges from hands
+    vec3 slope;
+    vec4 mark = used(slope);
+    bool cover = fC.x > -0.5 && metal < 0.5;
+    slope -= nModel * dot(slope, nModel);
+    if (!cover) {
+      nModel = normalize(nModel - slope * mix(HAIR_PAINT, HAIR_METAL, metal));
+      flatModel = normalize(flatModel - slope * HAIR_PAINT);
+      slow = mark.w;
+    }
+    float smudge = slow - 0.5;
+    rough = clamp(rough + smudge * mix(0.13, 0.03, metal), 0.03, 1.0);
+    coatRough = clamp(coatRough + smudge * 0.12, 0.02, 1.0);
+    colour *= 1.0 - TARNISH * metal * smoothstep(0.42, 0.8, slow);
+    haze = DUST * (1.0 - mark.z) + FILM * smoothstep(0.45, 0.85, slow) * coat;
+    // Dirt stays where no cloth gets to
+    float grime = GRIME * smoothstep(0.5, 0.08, open) * (0.4 + slow);
+    colour = mix(colour, vec3(0.05, 0.043, 0.034), grime * metal);
+    rough = mix(rough, 0.55, grime * metal);
   }
 #endif
+  vec3 bx = dFdx(vNormal), by = dFdy(vNormal);
+  if (worn > 0.0) {
+    // Paint goes first along the crest of an edge that is touched: a thin line that comes and goes, wider at corners
+    float chips = textureLod(uGrain, vec3(vModel.xy / 11.0 + vModel.z / 8.0, USED), 1.0).w - 0.5;
+    float gone = 0.5 * worn + 0.65 * (slow - 0.5) + 0.4 * chips, bare;
+    if (vTurn.z + vTurn.w < 0.1) {
+      float crest = vTurn.x - abs(vTurn.y * 255.0 - 128.0) / 127.0;
+      bare = clamp((crest - 1.0 + gone) / max(fwidth(crest), 0.03) + 0.5, 0.0, 1.0) * smoothstep(0.28, 0.36, vTurn.x);
+    } else {
+      // No crest is stored for this finish, so it is found from the curl of the metal
+      float curl = (dot(bx, stepX) + dot(by, stepY)) / max(dot(stepX, stepX) + dot(stepY, stepY), 1e-9);
+      bare = smoothstep(0.0, 0.025, 0.16 * smoothstep(0.1, 0.5, curl) + 0.35 * baked.y + 0.2 * gone - 0.32);
+    }
+    bare *= min(worn * 1.7, 1.0) * smoothstep(0.5, 0.75, open);
+    colour = mix(colour, fB.w > 0.0 ? vec3(0.84, 0.62, 0.38) : vec3(0.66, 0.67, 0.69), bare);
+    metal = mix(metal, 1.0, bare);
+    rough = mix(rough, 0.3, bare);
+    coat *= 1.0 - bare;
+  }
 
   // A tight bend inside one pixel shows many directions at once, so it looks rougher
-  vec3 bx = dFdx(vNormal), by = dFdy(vNormal);
   float bend = min(0.5 * (dot(bx, bx) + dot(by, by)), 0.2);
   rough = sqrt(sqrt(min(rough * rough * rough * rough + bend, 1.0)));
   coatRough = sqrt(sqrt(min(coatRough * coatRough * coatRough * coatRough + bend, 1.0)));
@@ -275,9 +334,9 @@ void main() {
       horizon *= mix(0.5, 1.0, aside);
     }
     // Coverings are waxed and shine more than bare plastic. Under a clear coat next to nothing is left
-    vec3 f0 = mix(vec3(mix(fC.x > -0.5 ? 0.05 : 0.04, 0.004, coat)), colour, metal);
+    vec3 f0 = mix(vec3(mix(fC.x > -0.5 ? 0.05 : 0.04, 0.004, coat) * shine), colour, metal);
     vec2 fab = returned(rough, nv);
-    vec3 spec = f0 * fab.x + fab.y;
+    vec3 spec = f0 * fab.x + fab.y * mix(shine, 1.0, metal);
     // Light that bounces more than once between the facets of rough metal
     spec *= 1.0 + f0 * (1.0 / max(fab.x + fab.y, 0.05) - 1.0) * metal;
     // Whether the studio is in sight is a matter of the part, not of each bump on it
@@ -320,14 +379,29 @@ void main() {
 #endif
       outLight = outLight * (1.0 - fresnel) + gloss * fresnel;
     }
+#ifdef HERO
+    outLight += irradiance(flatN) * open * haze;
+#endif
     if (fC.w > 0.5) {
       // Seen through a pane: its two faces reflect the studio, the inner one tinted by a coating
       vec3 eye = transpose(spin) * toEye;
       vec3 pane = spin * (fC.w > 1.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, eye.z > 0.0 ? 1.0 : -1.0));
       float across = clamp(dot(pane, toEye), 0.0, 1.0);
-      float share = 0.04 + 0.96 * pow5(1.0 - across);
+      // The panes of finders are coated, those over dials are not
+      float bare = fC.w < 1.5 ? 0.017 : 0.04, share = bare + (1.0 - bare) * pow5(1.0 - across);
       vec3 first = radiance(reflect(-toEye, pane), 0.04);
-      vec3 second = radiance(reflect(-toEye, normalize(pane + spin * vec3(0.02, 0.03, 0.02))), 0.05);
+      vec3 bow = vec3(0.02, 0.03, 0.02);
+#ifdef HERO
+      if (fC.w < 1.5 && fA.w < 0.35) {
+        // Behind an eyepiece lie lenses and a prism: soft patches that shift as the camera turns, and faces that are not quite flat
+        vec2 deep = vModel.xy + eye.xy / max(abs(eye.z), 0.3) * 7.0;
+        vec4 inside = textureLod(uGrain, vec3(deep / 52.0, USED), 3.5), face = textureLod(uGrain, vec3(vModel.yx / 64.0 + 0.37, USED), 3.5);
+        float lit = smoothstep(0.3, 0.7, inside.w);
+        outLight *= mix(0.5, 1.55, lit);
+        bow.xy += (vec2(face.w, inside.w) - 0.5) * 0.5;
+      }
+#endif
+      vec3 second = radiance(reflect(-toEye, normalize(pane + spin * bow)), 0.05);
       outLight = outLight * (1.0 - share) + first * share + second * vec3(0.014, 0.011, 0.018);
     }
   }
@@ -361,7 +435,8 @@ function rowOf(name: SurfaceName, index: number, all: SurfaceName[], row: Row): 
   const s: Surface = surface(name);
   const c = scratch.set(s.colour);
   row.a.set(c.r, c.g, c.b, s.rough);
-  row.b.set(s.metal ?? 0, s.coat ?? 0, s.coatRough ?? 0.2, s.wear ?? 0);
+  const shine = s.shine ?? 1;
+  row.b.set(s.metal || -shine, (s.coat ?? 0) * shine, s.coatRough ?? 0.2, s.wear ?? 0);
   const kind =
     s.kind === "glass"
       ? 10 + all.slice(0, index).filter((n) => surface(n).kind === "glass").length

@@ -12,22 +12,22 @@ from kit import _outward, _soften, tessellate
 from parts import *
 
 ZONES = {
-    "cover": "chrome-clean",
-    "base": "chrome-clean",
-    "front": "chrome-clean",
+    "cover": "chrome-clean#e4e2ea",
+    "base": "chrome-clean#dad7e0",
+    "front": "chrome-clean#c2c3cb",
     "under": "enamel-white#dcdee2",
-    "trim": "chrome-clean",
-    "shoe": "chrome-clean",
-    "bright": "chrome-bright",
+    "trim": "chrome-clean#d9d9e4",
+    "shoe": "chrome-clean#e3e2eb",
+    "bright": "chrome-bright#e3e1e5",
     "steel": "nickel",
-    "skin": "leatherette@0.69#2a292c",
-    "strip": "gloss-black",
-    "box": "plastic-smooth",
+    "skin": "leatherette@0.69#3b3b3d",
+    "strip": "gloss-black#38363b",
+    "box": "plastic-smooth#2f2936",
     "door": "enamel-new",
-    "plastic": "plastic-smooth",
-    "memo": "plastic",
+    "plastic": "plastic-smooth#26242c",
+    "memo": "plastic#2b2a30",
     "tip": "enamel-new",
-    "button": "gloss-black",
+    "button": "gloss-black#433f42",
     "dial": "matte-black",
     "eye": "window-blue#17152a",
     "film": "plastic-smooth#4f5e50",
@@ -42,11 +42,11 @@ ZONES = {
     "inkorange": "ink-orange",
     "cut": "ink-grey#8d8e92",
     "inkmakerbase": "ink-grey#8d8e92",
-    "barrel": "gloss-black",
-    "grip": "plastic",
-    "ring": "satin-black",
-    "funnel": "matte-black",
-    "nameplate": "lens-black",
+    "barrel": "gloss-black~0.47#0b0e10",
+    "grip": "plastic#1e2123",
+    "ring": "satin-black~0.78#0b0b10",
+    "funnel": "matte-black#1d1f23",
+    "nameplate": "lens-black#3b3b40",
     "inkcream": "ink-white#efe0c6",
     "inkmakerlens": "ink-white",
     "inkmodellens": "ink-white",
@@ -1050,7 +1050,7 @@ def front_of_lens(m, at):
         steps += [(r - 0.02, z - 0.3), (r - 0.5, z - 0.3)]
     m.turn([*steps, (15.3, 56.3), (15.0, 56.25)], "funnel", at=at, bevel=0, marks=0.3, smooth=20)
     m.turn([(15.0, 56.25), (14.9, 55.4), (14.55, 55.2), (14.5, 54.9)], "ring", at=at, bevel=0.05)
-    m.lens(Glass(at=(CX, CY, 55.0), radius=14.7, bulge=2.4, depth=49, iris=11.0, blades=5, coats=("#dea069", "#cf8f6c", "#3f4048"), strength=0.9))
+    m.lens(Glass(at=(CX, CY, 55.0), radius=14.7, bulge=2.4, depth=49, iris=11.0, blades=5, coats=("#c49464", "#b48062", "#424452"), strength=0.9))
     letters = [
         ("ink", "LENSMADEINJAPAN", (-161.5, -167.5, -172.6, -178.6, 169.9, 163.2, 156.6, 150.4, 141.2, 135.6, 125.0, 118.8, 113.2, 108.0, 102.4)),
         ("maker", "CANONLENS", (60.5, 54.7, 49.0, 42.0, 35.1, 25.2, 20.2, 14.9, 8.2)),

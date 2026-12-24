@@ -13,25 +13,26 @@ from scipy.interpolate import Akima1DInterpolator, PchipInterpolator
 # Names of the maker and of the model live in zones of their own, so the app can hide them:
 # "inkmaker*" and "markmaker*" say who made it, "inkmodel*" and "markmodel*" which model it is.
 ZONES = {
-    "trim": "chrome",
-    "satin": "aluminium#d8d9da",
-    "plate": "chrome-clean#e4e0d8",
-    "ring": "aluminium#dfddd8",
-    "bright": "chrome-bright",
-    "rim": "chrome-clean#dcdbd8",
-    "slope": "aluminium#8f8d88",
-    "turned": "chrome-turned",
+    "trim": "chrome#d6d7de",
+    "satin": "aluminium#bfbdc0",
+    "plate": "chrome-clean#d5d3d7",
+    "ring": "aluminium#e9e7ec",
+    "bright": "chrome-bright#bebcbd",
+    "polish": "chrome-bright#d0d1d4",
+    "rim": "chrome-clean#ceced4",
+    "slope": "aluminium#7c7b7a",
+    "turned": "chrome-turned#c9cad2",
     "steel": "chrome-clean",
-    "gloss": "enamel-new",
+    "gloss": "enamel-new#110e13",
     "lacquer": "gloss-black",
-    "black": "enamel-new",
+    "black": "enamel-deep#1d1c1d",
     "matt": "satin-black",
-    "crackle": "plastic#141415",
-    "skin": "pebbled@0.78*0.9#1b1c20",
-    "grain": "pebbled@1.1*0.8#1b1c20",
-    "weave": "enamel-new",
-    "funnel": "lens-black",
-    "face": "lens-black",
+    "crackle": "plastic#2b282a",
+    "skin": "corded@0.75*0.9#302b30",
+    "grain": "corded@0.75*0.9#353235",
+    "weave": "enamel-new#211d1f",
+    "funnel": "lens-black#262323",
+    "face": "lens-black#0e0c0e",
     "dark": "matte-black",
     "void": "void",
     "hole": "cell#5a3f2a",
@@ -54,7 +55,7 @@ ZONES = {
 
 FACTORY = "two-tone"
 ROLES = {
-    "metal": ["trim", "satin", "plate", "ring"],
+    "metal": ["trim", "satin", "plate", "ring", "polish", "rim"],
     "base": ["gloss", "lacquer", "black", "matt", "crackle"],
     "ink": ["inkdark", "inkmodel"],
     "skin": ["skin", "grain"],
@@ -95,7 +96,7 @@ def build(m):
     crank(m)
     small_parts(m)
     if not m.hero:
-        m.parts[:] = [p for p in m.parts if np.linalg.norm(np.ptp(p.v, axis=0)) > 4.5 and not p.zone.startswith("ink")]
+        m.parts[:] = [p for p in m.parts if np.linalg.norm(np.ptp(p.v, axis=0)) > 7.0 and not p.zone.startswith("ink")]
 
 
 # -- Shapes ----------------------------------------------------------------
@@ -254,12 +255,11 @@ def shell(m):
                 corner = sg.box(away[0], y - r, z, y + r) if away[0] else sg.box(z - r, away[1], z + r, y)
                 field = field.difference(sg.Point(z, y).buffer(r, 24).union(corner))
             field = rounding(field, 0.9)
-        plate = sheet(rough(m, rim.difference(field), 0.25), s, 37.45, SIDE)
-        m.add(soft(plate, outer_edges(plate, s, SIDE), 0.15) if m.hero else plate, "satin")
+        m.mesh(slab_beside(rim.difference(field).simplify(0.012 if m.hero else 0.25), s, 1.05, 0.15, x=37.45), "satin")
         leather = field.buffer(-0.05)
         if s < 0 and m.hero:
             leather = leather.difference(sg.Point(22.4, 90.8).buffer(3.0, 16)).difference(sg.Point(21.9, 37.4).buffer(2.2, 16)).difference(CLIP)
-        m.add(sheet(rough(m, leather, 0.25), s, 37.6, SIDE - 0.1), "grain")
+        m.mesh(slab_beside(leather.simplify(0.015 if m.hero else 0.25), s, 0.8, 0.12, x=37.6), "grain")
     # The deck is a tray with the hood in it
     tray = block(-38.45, 38.45, 124.98, DECK, -30.1, FRONT - 0.04)
     tray = soft(tray, [e for e in edges_at(tray, DECK) if abs(e.center().X) > 38 or e.center().Z < -30], 0.8) - block(-36.9, 36.9, 126.0, 130, -28.8, 45)
@@ -289,7 +289,7 @@ def door(m):
     m.add(leather, "grain")
     for x in (-21.8, 21.8):
         m.mesh(place(flat(disc2d(1.25, segments=20), print=False), at=(x, 52.7, BACK - 0.22), axis="-z"), "void", shade="point", seen="hero")
-        m.mesh(place(screw(0.95, height=0.12, turn=30 + x, dome=0.42, width=0.24), at=(x, 52.7, BACK - 0.2), axis="-z"), "bright", shade="point")
+        m.mesh(place(screw(0.95, height=0.12, turn=30 + x, dome=0.42, width=0.24), at=(x, 52.7, BACK - 0.2), axis="-z"), "slope", shade="point")
     # Hinge rod below the front
     m.turn([(1.02, -38.6), (1.02, 38.6)], "satin", at=(0, 3.55, 31.2), axis="x", bevel=0, marks=0.1, segments=20)
 
@@ -336,7 +336,7 @@ def hood(m):
     turns = np.radians(np.linspace(0, 90, 9 if m.hero else 3))
     fall = [(6.0, 144.97), (4.6, 144.72), (3.2, 144.3), (2.1, 143.75), (1.25, 143.1), (0.6, 142.3), (0.2, 141.35), (0.0, 140.2), (0.0, 139.0), (0.0, 133.6), (1.8, 133.6)]
     loops = []
-    for i, y in fall if m.hero else fall[0::4]:
+    for i, y in fall if m.hero else [fall[k] for k in (0, 3, 6, 9, 10)]:
         r = 2.3 - 0.18 * i
         corner = lambda sx, sy, a: np.column_stack([sx * (half - i - r) + r * np.cos(turns + a), back + sy * (deep - i - r) + r * np.sin(turns + a), np.full(len(turns), y)])
         loops.append(np.concatenate([corner(1, -1, -math.pi / 2), corner(1, 1, 0), corner(-1, 1, math.pi / 2), corner(-1, -1, math.pi)]))
@@ -346,8 +346,8 @@ def hood(m):
     middle = 3.7
     on_top = lambda mesh, zone, y=144.95, **options: m.mesh(place(mesh, at=(0, y, 0), axis="y"), zone, **options)
     square = lambda w, h, r: slot2d(w, h, r, at=(0, -middle))
-    on_top(slab(square(56.7, 57.1, 1.2).difference(square(54.8, 55.2, 0.5)), 0.32, edge=0.1), "satin", shade="point")
-    on_top(slab(square(54.7, 55.1, 0.5).difference(square(47.9, 48.2, 1.8)), 0.2, edge=0.1), "grain")
+    on_top(slab(square(56.7, 57.1, 1.2).difference(square(55.3, 55.7, 0.5)), 0.3, edge=0.1), "satin", shade="point")
+    on_top(slab(square(55.2, 55.6, 0.5).difference(square(47.9, 48.2, 1.8)), 0.2, edge=0.1), "grain")
     on_top(slab(square(47.8, 48.1, 1.8).difference(square(46.0, 46.3, 1.2)), 0.42, edge=0.3, steps=3), "gloss")
     on_top(slab(square(46.1, 46.4, 1.2).difference(square(41.6, 42.6, 0.8)), 0.1, edge=0.04), "void")
     on_top(slab(square(44.6, 45.0, 1.4).difference(square(41.6, 42.4, 0.8)), 0.36, edge=0.3, steps=3), "gloss")
@@ -406,9 +406,9 @@ def name_housing(m):
         other = half[::-1][1:-1] * [-1, 1, 1] + [2 * x0, 0, 0]
         return np.vstack([half, other])[::-1]
 
-    rings = [line(face, [top] * 16), line(fold, [44.3] * 11 + [44.4, 44.7, 44.9, 45.0, 45.0]), line(edge, [39.6] * 11 + [39.9, 41.5, 43.4, 44.0, 44.0])]
+    rings = [line(face, [top] * 16), line(fold, [43.9, 43.9, 43.8, 43.5, 43.1, 42.6, 42.0, 41.4, 41.0, 40.9, 40.9, 41.4, 43.0, 44.6, 45.0, 45.0]), line(edge, [39.6] * 11 + [39.8, 40.8, 43.0, 44.0, 44.0])]
     a, b, c = rings
-    back = np.column_stack([c[:, :2], np.where(c[:, 1] > 126.75, 38.0, 36.6)])
+    back = np.column_stack([c[:, :2], np.where(c[:, 1] > 131.3, 38.6, 36.8)])
     if m.hero:
         border = [a + (b - a) * [t, t, 0.45 * t + 0.55 * t * t] for t in (0, 0.25, 0.5, 0.75, 0.9)]
         near = lambda p, q, far: p + (q - p) * np.minimum(far / np.maximum(np.linalg.norm(q - p, axis=1, keepdims=True), 1e-6), 0.3)
@@ -417,8 +417,11 @@ def name_housing(m):
         loops = [a, b, c, back]
     m.mesh(loft(loops), "lacquer")
     # It is wider than the hood, so its back shows beside it
-    rear = sg.Polygon(c[:, :2]).buffer(-0.02).intersection(sg.box(-50, 126.8, 50, 150)).simplify(0.02)
-    m.mesh(place(flat(mirror(rough(m, rear)), print=False), at=(0, 0, 38.02), axis="-z"), "lacquer")
+    rear = sg.Polygon(c[:, :2]).buffer(-0.02).intersection(sg.box(-50, 131, 50, 150)).simplify(0.02)
+    rim = rear.difference(rear.buffer(-1.0))
+    m.mesh(place(flat(mirror(rough(m, rim)), print=False), at=(0, 0, 38.62), axis="-z"), "lacquer")
+    m.mesh(place(flat(mirror(rough(m, rear.buffer(-0.9))), print=False), at=(0, 0, 39.4), axis="-z"), "dark")
+    m.add(block(-36.55, 36.25, 125.9, 131.3, 36.82, 39.5), "gloss")
     # Face, with two steps that follow the oval and the field for the maker's name
     flat_face = sg.Polygon(a[:, :2]).buffer(0)
     outer, inner = oval("outer"), oval("inner")
@@ -623,7 +626,7 @@ def front_box(m):
     cut = sg.box(-12.35, 100, 11.7, 130)
     border = outline.difference(field.buffer(0.02)).buffer(-0.05).difference(cut)
     border = border.buffer(-0.42, 8).buffer(0.42, 8)
-    m.mesh(place(slab(rough(m, border.simplify(0.01)), 0.55, edge=0.14, steps=2), at=(0, 0, BOARD - 0.55)), "satin")
+    m.mesh(place(slab(rough(m, border.simplify(0.01), 0.3), 0.55, edge=0.14, steps=2), at=(0, 0, BOARD - 0.55)), "satin")
     hidden = eight(2.3).union(roof_line().buffer(-0.5))
     m.mesh(place(flat(rough(m, field.difference(hidden)), print=False), at=(0, 0, BOARD - 0.17)), "skin")
     # Four short bars at the foot of the camera
@@ -766,7 +769,7 @@ def flash_switch(m):
 def lenses(m):
     """One bright plate for both lenses, with the speeds around the lower one."""
     plate = eight().difference(sg.Point(*VIEW).buffer(18.4, 30)).difference(sg.Point(*TAKE).buffer(18.4, 30))
-    m.mesh(place(slab(rough(m, plate.simplify(0.012)), 1.6, edge=0.3, steps=2), at=(0, 0, PLATE - 1.6)), "plate")
+    m.mesh(place(slab(rough(m, plate.simplify(0.012), 0.35), 1.6, edge=0.3, steps=2), at=(0, 0, PLATE - 1.6)), "plate")
     vx, vy = VIEW
     x, y = TAKE
     at = (x, y, 0)
@@ -806,8 +809,8 @@ def lenses(m):
     lower("1073584", 18, -37, "inkmodellens")
     lower("MINOLTA", -56, -126, "inkmakerlens", 1.7)
     lower("ROKKOR", -153, -213, "inkmakerlens", 1.6)
-    m.lens(Glass(at=(*VIEW, 61.95), radius=12.0, bulge=2.4, depth=16, iris=9.6, blades=36, coats=("#3c4c62", "#2c3b54", "#46607f"), strength=0.8), segments=56)
-    m.lens(Glass(at=(*TAKE, 58.3), radius=11.1, bulge=2.2, depth=20, iris=8.4, blades=36, coats=("#4c403d", "#6e5542", "#3a3437"), strength=0.8), segments=56)
+    m.lens(Glass(at=(*VIEW, 61.95), radius=12.0, bulge=2.4, depth=16, iris=9.6, blades=36, coats=("#bcab9b", "#aaa6a0", "#baaf98"), strength=1.0), segments=56)
+    m.lens(Glass(at=(*TAKE, 58.3), radius=11.1, bulge=2.2, depth=20, iris=8.4, blades=36, coats=("#a0968d", "#ddbb8f", "#3d2d20"), strength=0.9), segments=56)
 
 
 def bayonet(m, where, z, foot):
@@ -948,19 +951,19 @@ def film_knobs(m):
     for y, z, reach, spots, top in ((97.5, -19.4, 47.1, (60, 180, 300), True), (20.05, 15.6, 47.6, (90, 226, 318), False)):
         at = (SIDE, y, z)
         r = 8.6
-        spin(m, [(r, -0.2), (r, 0.75), (r - 0.35, 1.0), (r - 0.9, 1.0), (5.2, 0.7), (5.2, 0.4)], "satin", at=at, axis="x", ease=0.12, marks=0.5, segments=60)
+        spin(m, [(r, -0.2), (r, 0.75), (r - 0.35, 1.0), (r - 0.9, 1.0), (5.2, 0.7), (5.2, 0.4)], "polish", at=at, axis="x", ease=0.12, marks=0.5, segments=60)
         for a in np.radians(spots):
             beside(m, screw(1.2, height=0.2, turn=20 + 55 * a, width=0.16), 1, SIDE + 0.85, "steel", at=(z - 6.75 * math.cos(a), y + 6.75 * math.sin(a)), shade="point")
         face = reach - SIDE
-        m.mesh(place(knurl(6.18, 0.9, face - 0.7, 54, 0.36, 11) if m.hero else lathe([(6.0, 1.0), (6.0, face - 0.7)], segments=20, bevel=0), at=at, axis="x"), "satin", shade="point")
+        m.mesh(place(knurl(6.18, 0.9, face - 0.7, 54, 0.36, 11) if m.hero else lathe([(6.0, 1.0), (6.0, face - 0.7)], segments=20, bevel=0), at=at, axis="x"), "polish", shade="point")
         if top:
-            spin(m, [(5.95, face - 0.8), (6.12, face - 0.6), (6.12, face - 0.15), (5.95, face), (5.35, face), (5.2, face - 0.12), (4.6, face - 0.35), (2.75, face - 0.55), (2.75, face - 2.4)], "satin", at=at, axis="x", ease=0.05, marks=0.7, segments=52)
+            spin(m, [(5.95, face - 0.8), (6.12, face - 0.6), (6.12, face - 0.15), (5.95, face), (5.35, face), (5.2, face - 0.12), (4.6, face - 0.35), (2.75, face - 0.55), (2.75, face - 2.4)], "polish", at=at, axis="x", ease=0.05, marks=0.7, segments=52)
             m.turn([(2.8, face - 2.2), (0, face - 2.2)], "hole", at=at, axis="x", bevel=0, segments=24, marks=0.5)
         else:
-            spin(m, [(5.95, face - 0.8), (6.12, face - 0.6), (6.12, face - 0.15), (5.95, face), (5.45, face), (5.3, face - 0.3)], "satin", at=at, axis="x", ease=0.05, marks=0.5, segments=52)
+            spin(m, [(5.95, face - 0.8), (6.12, face - 0.6), (6.12, face - 0.15), (5.95, face), (5.45, face), (5.3, face - 0.3)], "polish", at=at, axis="x", ease=0.05, marks=0.5, segments=52)
             pad(m, 5.36, (SIDE + face - 0.18, y, z), "x", segments=32)
     at = (SIDE, 115.7, -24.1)
-    spin(m, [(4.65, -0.2), (4.65, 0.7), (4.3, 0.95), (3.0, 1.0), (2.6, 1.3), (2.55, 3.8), (2.75, 4.6), (3.5, 5.2), (4.1, 5.4), (4.1, 6.0), (3.8, 6.3), (0, 6.4)], "satin", at=at, axis="x", ease=0.15, marks=0.4, segments=44)
+    spin(m, [(4.65, -0.2), (4.65, 0.7), (4.3, 0.95), (3.0, 1.0), (2.6, 1.3), (2.55, 3.8), (2.75, 4.6), (3.5, 5.2), (4.1, 5.4), (4.1, 6.0), (3.8, 6.3), (0, 6.4)], "polish", at=at, axis="x", ease=0.15, marks=0.4, segments=44)
 
 
 def small_parts(m):

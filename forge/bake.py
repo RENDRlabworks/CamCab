@@ -26,6 +26,7 @@ from embreex.rtcore_scene import EmbreeScene
 from PIL import Image
 
 from kit import HERE, Model
+from unroll import coded, unroll
 
 #: How far light is blocked from, in millimetres.
 REACH = 55.0
@@ -47,20 +48,35 @@ def _luminance(colour: str) -> float:
 def _returns(surfaces) -> tuple[dict[str, float], dict[str, bool]]:
     """
     How much light each surface returns, and whether it is smooth bright metal. Read from the table the app uses.
-    "name@size*depth#rrggbb" is a variation of it.
+    "name@size*depth~shine#rrggbb" is a variation of it.
     """
     table = (HERE.parent / "src/scene/photo/surfaces.ts").read_text()
     known = {name: (colour, rest) for name, colour, rest in re.findall(r'^  "?([\w-]+)"?: \{ colour: "#(\w{6})"(.*)\},$', table, re.M)}
     out, shiny = {}, {}
     for full in surfaces:
         plain, _, other = full.partition("#")
-        name = re.split(r"[@*]", plain)[0]
+        name = re.split(r"[@*~]", plain)[0]
         if name not in known:
             raise KeyError(f"No surface called {name!r} in surfaces.ts")
         colour, rest = known[name]
         out[full] = _luminance(other or colour) + (0 if "metal: 1" in rest else 0.04)
         shiny[full] = out[full] > 0.2 and ("grain:" not in rest or '"satin"' in rest or '"cast"' in rest)
     return out, shiny
+
+
+def _coverings(meta) -> list[int]:
+    """Zones that carry a pressed pattern without being metal, in any finish. Their vertices store a place on the sheet."""
+    table = (HERE.parent / "src/scene/photo/surfaces.ts").read_text()
+    pressed = set(re.findall(r'^  "?([\w-]+)"?: \{ (?!.*metal: (?:1|0\.[5-9]))(?=.*grain: ).*\},$', table, re.M))
+    names = [{s} | {f[z] for f in meta["finishes"].values() if z in f} for z, s in zip(meta["zones"], meta["surfaces"])]
+    return [i for i, all_ in enumerate(names) if any(re.split(r"[@*~#]", s)[0] in pressed for s in all_)]
+
+
+def _wearing(meta) -> list[int]:
+    """Zones whose paint is worn from the edges. Their vertices store how close they are to the crest of one."""
+    table = (HERE.parent / "src/scene/photo/surfaces.ts").read_text()
+    worn = set(re.findall(r'^  "?([\w-]+)"?: \{ .*wear: .*\},$', table, re.M))
+    return [i for i, s in enumerate(meta["surfaces"]) if re.split(r"[@*~#]", s)[0] in worn]
 
 
 # --------------------------------------------------------------------------
@@ -296,7 +312,7 @@ def _strip(pool, parts, longest):
 def _edges(job):
     """How much of the inside is missing just below the surface: 0 on flats, 1 on sharp edges."""
     p, n, rays, seed = job
-    size = 0.8
+    size = 1.6
     rng = np.random.default_rng(seed)
     x, y = _frame(-n)
     spin = rng.uniform(0, 2 * np.pi, len(p))
@@ -306,8 +322,15 @@ def _edges(job):
     near = np.zeros(len(p))
     for d in _hemisphere(rays):
         ray = (x * d[0] + y * d[1] - n * d[2]).astype(np.float32)
-        hit = _scene.run(start, ray, query="DISTANCE")
-        near += (hit > 0) & (hit < size)
+        found = _scene.run(start, ray, output=1)
+        # Other parts inside do not count, only the way out, and not through the far side of a thin plate
+        side = found["Ng"] / np.maximum(np.linalg.norm(found["Ng"], axis=1, keepdims=True), 1e-12)
+        out = np.flatnonzero((found["primID"] >= 0) & (found["tfar"] < size) & ((side * ray).sum(1) > 0) & ((side * n).sum(1) > -0.35))
+        if not len(out):
+            continue
+        # Nor does a way out that leads into the next part, across a seam
+        beyond = _scene.run(start[out] + ray[out] * (found["tfar"][out, None] + 0.003), ray[out], output=1)
+        near[out] += ~((beyond["primID"] >= 0) & (beyond["tfar"] < 0.4) & ((beyond["Ng"] * ray[out]).sum(1) < 0))
     return near / rays
 
 
@@ -728,35 +751,130 @@ def write(path, baked: dict, meta: dict, quality=82, exact=96):
     open sky, worn edges and light from neighbouring parts at full size, and the open
     direction at half size. That one is packed with more care, as chrome shows its errors.
     """
-    order, f = _reorder(baked["f"], len(baked["v"]))
-    v = baked["v"][order]
-    low, high = v.min(0), v.max(0)
-    span = np.maximum(high - low, 1e-6)
-    fields = [
-        _delta(np.round((v - low) / span * 65535)),
-        _delta(np.round(_octahedral(baked["n"][order]) * 4095)),
-        _delta(np.round(np.clip(baked["uv"][order], 0, 1) * 8191)),
-        _delta(np.column_stack([baked["zone"][order], np.round(baked["open"][order] * 255), np.round(baked["bounce"][order] * 255)]), 8),
-        _delta(np.round(baked["turn"][order] * 127 + 128), 8),
-        _indices(f),
-    ]
-    body = gzip.compress(b"".join(fields), 9, mtime=0)
+    whole = dict(
+        v=baked["v"],
+        n=baked["n"],
+        uv=np.round(np.clip(baked["uv"], 0, 1) * 8191).astype(np.int64),
+        zone=np.column_stack([baked["zone"], np.round(baked["open"] * 255), np.round(baked["bounce"] * 255)]).astype(np.int64),
+        turn=np.round(baked["turn"] * 127 + 128).astype(np.int64),
+        f=baked["f"],
+    )
+    body, shape = _packed(_crested(_spread_out(whole, _coverings(meta)), meta["zones"], _wearing(meta)))
     field = baked["field"]
     size = len(field)
     half = field.reshape(size // 2, 2, size // 2, 2, 6).mean((1, 3))
     direction = half[..., :3] / np.maximum(np.linalg.norm(half[..., :3], axis=2, keepdims=True), 1e-9) * 0.5 + 0.5
     shade = _webp(np.concatenate([field[..., 3], field[..., 5], field[..., 4]]), quality)
     bent = _webp(np.concatenate([direction[..., k] for k in range(3)]), exact)
-    shape = {
-        "low": [round(float(x), 4) for x in low],
-        "high": [round(float(x), 4) for x in high],
-        "vertices": len(v),
-        "triangles": len(f),
-        "size": size,
-        "parts": [len(body), len(shade), len(bent)],
-    }
-    _save(path, {**meta, **shape}, body + shade + bent)
-    return dict(vertices=len(v), triangles=len(f), geometry=len(body), shade=len(shade), bent=len(bent))
+    _save(path, {**meta, **shape, "size": size, "parts": [len(body), len(shade), len(bent)]}, body + shade + bent)
+    return dict(vertices=shape["vertices"], triangles=shape["triangles"], geometry=len(body), shade=len(shade), bent=len(bent))
+
+
+def _spread_out(mesh: dict, coverings) -> dict:
+    """Gives the vertices of coverings their place on the sheet, in the four bytes that hold the lathe marks of metal."""
+    mesh = dict(mesh)
+    for zone in coverings:
+        f = mesh["f"]
+        mine = np.flatnonzero(mesh["zone"][f[:, 0], 0] == zone)
+        if not len(mine):
+            continue
+        used, local = np.unique(f[mine], return_inverse=True)
+        corner, source, sheet, _ = unroll(mesh["v"][used], mesh["n"][used], local.reshape(-1, 3))
+        first = len(mesh["v"])
+        for key in ("v", "n", "uv", "zone", "turn"):
+            mesh[key] = np.concatenate([mesh[key], mesh[key][used[source]]])
+        mesh["turn"][first:] = coded(sheet)
+        mesh["f"] = f.copy()
+        mesh["f"][mine] = corner + first
+    return mesh
+
+
+#: How far beside a point the baker looks whether the surface falls away, in millimetres.
+BESIDE = 0.6
+
+
+def _crested(mesh: dict, zones: list[str], wearing) -> dict:
+    """
+    Lets the shader find the crests of painted edges, where the paint wears through first. Every corner of a
+    rounding stores how far the surface falls away beside it, and to which side. Halfway between two corners
+    that fall to opposite sides lies the crest. Flats store nothing and have corners of their own.
+    It all goes where the lathe marks of metal are, whose last two numbers are never both 0.
+    """
+    f = mesh["f"]
+    which = mesh["zone"][f[:, 0], 0]
+    worn = np.flatnonzero(np.isin(which, wearing))
+    if not len(worn):
+        return mesh
+    corners = mesh["n"][f[worn]]
+    curved = worn[np.minimum.reduce([(corners[:, i] * corners[:, i - 1]).sum(1) for i in range(3)]) < math.cos(math.radians(4))]
+    mine, local = np.unique(f[curved], return_inverse=True)
+    out = {key: np.concatenate([mesh[key], mesh[key][mine]]) for key in ("v", "n", "uv", "zone", "turn")}
+    out["turn"][np.unique(f[worn])] = (0, 128, 0, 0)
+    out["f"] = f.copy()
+    out["f"][curved] = local.reshape(-1, 3) + len(mesh["v"])
+    if not len(mine):
+        return {**mesh, **out}
+    solid = f[np.isin(which, [i for i, z in enumerate(zones) if _blocks(z)])]
+    scene = EmbreeScene()
+    TriangleMesh(scene, mesh["v"][solid].astype(np.float32))
+    p, n = mesh["v"][mine], mesh["n"][mine]
+    x, y = _frame(n)
+    ways = [x * math.cos(k * math.pi / 8) + y * math.sin(k * math.pi / 8) for k in range(16)]
+    falls = np.empty((len(mine), 16))
+    for k, aside in enumerate(ways):
+        found = scene.run((p + (aside + n) * BESIDE).astype(np.float32), (-n).astype(np.float32), output=1)
+        # Wide roundings and shallow folds hardly wear, folds of 60 degrees and more all do
+        falls[:, k] = np.clip(2.4 * (np.where(found["primID"] >= 0, found["tfar"], 9.0) / BESIDE - 1.2), 0, 1)
+    # The edge runs where the surface falls least, and its two sides are told apart by one rule everywhere
+    along = np.argmin(falls[:, :8] + falls[:, 8:], axis=1)
+    rows = np.arange(len(mine))
+    edge = np.stack(ways, 1)[rows, along]
+    flip = (edge @ np.array([0.36, 0.8, 0.48])) < 0
+    left, right = falls[rows, (along + 4) % 16], falls[rows, (along + 12) % 16]
+    left, right = np.where(flip, right, left), np.where(flip, left, right)
+    out["turn"][len(mesh["v"]) :] = np.round(np.column_stack([np.maximum(left, right) * 255, 128 + 127 * (left - right), 0 * left, 0 * left])).astype(np.int64)
+    return {**mesh, **out}
+
+
+def _packed(mesh: dict):
+    """The geometry as bytes, and what the header says about it. Vertices no triangle uses are left out."""
+    order, f = _reorder(mesh["f"], len(mesh["v"]))
+    v = mesh["v"][order]
+    low, high = v.min(0), v.max(0)
+    fields = [
+        _delta(np.round((v - low) / np.maximum(high - low, 1e-6) * 65535)),
+        _delta(np.round(_octahedral(mesh["n"][order]) * 4095)),
+        _delta(mesh["uv"][order]),
+        _delta(mesh["zone"][order], 8),
+        _delta(mesh["turn"][order], 8),
+        _indices(f),
+    ]
+    shape = {"low": [round(float(x), 4) for x in low], "high": [round(float(x), 4) for x in high], "vertices": len(v), "triangles": len(f)}
+    return gzip.compress(b"".join(fields), 9, mtime=0), shape
+
+
+def _unpacked(body: bytes, head: dict) -> dict:
+    """The way back from _packed()."""
+    raw = np.frombuffer(gzip.decompress(body), np.uint8)
+    n, m, at = head["vertices"], head["triangles"] * 3, 0
+
+    def column(size):
+        nonlocal at
+        z = sum(raw[at + n * k : at + n * (k + 1)].astype(np.int64) << (8 * k) for k in range(size))
+        at += n * size
+        return np.cumsum(np.where(z & 1, -(z >> 1) - 1, z >> 1)) % (1 << (8 * size))
+
+    low, high = np.array(head["low"]), np.array(head["high"])
+    v = np.column_stack([column(2) for _ in range(3)]) / 65535 * np.maximum(high - low, 1e-6) + low
+    x, y = (column(2) / 4095 * 2 - 1 for _ in range(2))
+    z = 1 - np.abs(x) - np.abs(y)
+    fold = z < 0
+    x, y = np.where(fold, (1 - np.abs(y)) * np.where(x >= 0, 1, -1), x), np.where(fold, (1 - np.abs(x)) * np.where(y >= 0, 1, -1), y)
+    normal = np.column_stack([x, y, z])
+    uv, zone, turn = (np.column_stack([column(size) for _ in range(count)]) for size, count in ((2, 2), (1, 3), (1, 4)))
+    back = sum(raw[at + m * k : at + m * (k + 1)].astype(np.int64) << (8 * k) for k in range(3))
+    fresh = np.cumsum(back == 0)
+    return dict(v=v, n=normal / np.linalg.norm(normal, axis=1, keepdims=True), uv=uv, zone=zone, turn=turn, f=(np.where(back == 0, fresh - 1, fresh - back)).reshape(-1, 3))
 
 
 def _save(path, head: dict, rest: bytes):
@@ -767,11 +885,14 @@ def _save(path, head: dict, rest: bytes):
 
 
 def repaint(path, meta: dict):
-    """Gives a finished file new surfaces, glass and finishes. Its shape and its light stay as they are."""
+    """Gives a finished file new surfaces, glass and finishes, and lays its coverings out anew. Its shape and its light stay as they are."""
     with open(path, "rb") as file:
         data = file.read()
     size = struct.unpack("<I", data[4:8])[0]
     head = json.loads(data[8 : 8 + size])
     if head["zones"] != meta["zones"]:
         raise ValueError(f"{path.name} has other zones than its camera file: build it anew")
-    _save(path, {**head, **meta}, data[8 + size :])
+    body = data[8 + size : 8 + size + head["parts"][0]]
+    pictures = data[8 + size + len(body) :]
+    body, shape = _packed(_crested(_spread_out(_unpacked(body, head), _coverings(meta)), meta["zones"], _wearing(meta)))
+    _save(path, {**head, **meta, **shape, "parts": [len(body), *head["parts"][1:]]}, body + pictures)

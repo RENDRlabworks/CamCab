@@ -15,16 +15,16 @@ from parts import *
 
 ZONES = {
     "chrome": "chrome",
-    "bright": "chrome-bright",
-    "turned": "chrome-turned",
-    "sheet": "chrome-clean",
+    "bright": "chrome-bright#d0d1d8",
+    "turned": "chrome-turned#dcdee7",
+    "sheet": "chrome-clean#dbdde7",
     "side": "gunmetal",
     "cast": "satin-black",
     "gloss": "enamel-new",
-    "skin": "creased@1.06#2c2e30",
+    "skin": "bark@0.9*1.5#0a0a0e",
     "black": "matte-black",
     "plastic": "plastic-smooth",
-    "face": "matte-black#1c1c1e",
+    "face": "matte-black#2d2b2c",
     "void": "void",
     "eye": "window-blue",
     "counter": "dial-black",
@@ -1010,7 +1010,7 @@ def lens(m):
         funnel += [(r, h), (r - 0.55, h - 0.12)]
         r, h = r - 0.62, h - 0.72
     turn([*funnel, (17.9, 29.2), (17.4, 29.1)], "inner", bevel=0.03, marks=0.4, segments=72)
-    m.lens(Glass(at=(AX, AY, f + 29.0), radius=17.65, bulge=2.3, depth=17, iris=13.0, blades=6, coats=("#5f8a78", "#8f9468", "#b9b49c"), strength=1.0))
+    m.lens(Glass(at=(AX, AY, f + 29.0), radius=17.65, bulge=2.3, depth=17, iris=13.0, blades=6, coats=("#9abdaf", "#b3c6a0", "#a8a99a"), strength=1.3))
 
     # Name ring
     s, h = 0.32, 2.05

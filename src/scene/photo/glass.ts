@@ -8,7 +8,7 @@
  */
 export const GLASS_GLSL = /* glsl */ `
 uniform vec4 uGlassA[4]; // position, radius
-uniform vec4 uGlassB[4]; // bulge, depth, iris, blades (negative when the axis is +y)
+uniform vec4 uGlassB[4]; // bulge, depth, iris, blades (negative when the axis is +y, and half a blade more for straight ones)
 uniform vec4 uCoats[12]; // colour, strength
 
 vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
@@ -77,9 +77,32 @@ vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
     if (atIris) {
       // A ring of thin curved blades, each lying over the next. Their edges are arcs that touch
       // the opening and run out to the barrel
-      float count = abs(b.w);
+      float count = floor(abs(b.w) + 0.25);
       float ang = atan(q.y, q.x);
       float seg = PI2 / count;
+      if (abs(b.w) - count > 0.25) {
+        // A shutter with straight blades, nearly closed. Each ends in a rounded corner that lies on the next
+        float past = ang - floor(ang / seg) * seg;
+        float near = b.z * cos(0.5 * seg), tip = near * 2.5, turnIn = near * 0.45;
+        vec2 here = rr * vec2(sin(past), cos(past)), next = rr * vec2(sin(past - seg), cos(past - seg));
+        vec2 e1 = vec2(here.x - tip, near - here.y) + turnIn, e2 = vec2(next.x - tip, near - next.y) + turnIn;
+        float d1 = length(max(e1, 0.0)) + min(max(e1.x, e1.y), 0.0) - turnIn;
+        float d2 = length(max(e2, 0.0)) + min(max(e2.x, e2.y), 0.0) - turnIn;
+        if (min(d1, d2) < 0.0) {
+          float mine = d1 < 0.0 ? 0.0 : 1.0;
+          float dir = (floor(ang / seg) + mine) * seg;
+          float wide = max(fwidth(rr), 0.002);
+          float line = smoothstep(0.0, 1.6 * wide, abs(d1 < 0.0 ? d1 : min(d1, -d2)));
+          float shade = (d1 < 0.0 ? 1.0 : mix(0.8, 1.0, smoothstep(0.0, 0.05, d1))) * 0.75;
+          vec3 nb = normalize(vec3(cos(dir), sin(dir), 0.0) * 0.05 + vec3(0.0, 0.0, 1.0));
+          vec3 rb = reflect(d, nb);
+          vec3 sheen = radiance(toModel * normalize(vec3(rb.xy * 1.45, max(rb.z, 0.05))), 0.5);
+          through += seen * (sheen * 0.025 + irradiance(toModel * vec3(0.0, 0.0, 1.0)) * 0.018) * shade * mix(0.3, 1.0, line);
+          stopped = true;
+          break;
+        }
+        continue;
+      }
       const float bend = 0.74;
       float off = bend - b.z;
       float side = mod(ang + 0.5 * seg, seg) - 0.5 * seg;

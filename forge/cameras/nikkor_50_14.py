@@ -14,12 +14,12 @@ from kit import _soften
 from parts import *
 
 LENS_ZONES = {
-    "lens": "satin-black",
-    "lenscone": "enamel-new",
-    "lenssilver": "chrome",
+    "lens": "satin-black~0.82#0b0c0d",
+    "lenscone": "enamel-new#29262b",
+    "lenssilver": "chrome#ebe9ed",
     "steel": "steel#cbc9c4",
     "black": "satin-black",
-    "inner": "lens-black",
+    "inner": "lens-black~0.45#0d0b0f",
     "void": "void",
     "markbare": "steel",
     "inklens": "ink-white#e0d7ca",

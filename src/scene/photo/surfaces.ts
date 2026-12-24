@@ -15,7 +15,9 @@ export interface Surface {
   grain?: Grain;
   tile?: number;
   bump?: number;
-  /** How much of the metal below shows on exposed edges. */
+  /** Scales every reflection of a surface that is not metal. 1 if left out. */
+  shine?: number;
+  /** How far the paint is gone from exposed edges, 0 to 1. Below zero the metal under it is pale instead of brass. */
   wear?: number;
   /**
    * "glass" looks into a lens. "behind" lies behind a flat pane that faces the front or
@@ -26,7 +28,7 @@ export interface Surface {
 }
 
 /** Layers of the pattern texture. */
-export const GRAINS = ["shark", "pebble", "hide", "fine", "dimple", "cast", "satin", "bark", "crease", "stroke", "weave"] as const;
+export const GRAINS = ["shark", "pebble", "hide", "fine", "dimple", "cast", "satin", "bark", "crease", "stroke", "weave", "cord", "used"] as const;
 export type Grain = (typeof GRAINS)[number];
 
 export const SURFACES = {
@@ -51,14 +53,16 @@ export const SURFACES = {
   /** Black lacquer over brass, worn on the edges. */
   enamel: { colour: "#08080a", rough: 0.5, coat: 1, coatRough: 0.15, wear: 0.5 },
   /** Deep black lacquer of the sixties, which shines less than later paint. The ground below it gives nothing back. */
-  "enamel-deep": { colour: "#0a0a0b", rough: 0.5, metal: 1, coat: 0.52, coatRough: 0.12 },
+  "enamel-deep": { colour: "#0a0a0b", rough: 0.5, metal: 1, coat: 0.46, coatRough: 0.12 },
+  /** The same on a camera that has been carried for decades: brass along every edge. */
+  "enamel-worn": { colour: "#0a0a0b", rough: 0.5, metal: 1, coat: 0.46, coatRough: 0.12, wear: 0.9 },
   /** Black lacquer in new condition. */
   "enamel-new": { colour: "#08080a", rough: 0.5, coat: 1, coatRough: 0.2},
   /** Baked satin paint, on doors and hinges. */
   "satin-black": { colour: "#08080a", rough: 0.5, coat: 1, coatRough: 0.27},
-  "black-chrome": { colour: "#444447", rough: 0.31, metal: 0.85, grain: "satin", tile: 34, bump: 0.14, wear: 0.12 },
+  "black-chrome": { colour: "#444447", rough: 0.31, metal: 0.85, grain: "satin", tile: 34, bump: 0.14 },
   /** Lens barrels and rings. */
-  anodised: { colour: "#111114", rough: 0.45, coat: 0.75, coatRough: 0.3, wear: 0.08 },
+  anodised: { colour: "#111114", rough: 0.45, coat: 0.75, coatRough: 0.3, wear: -0.08 },
   "matte-black": { colour: "#0f0f12", rough: 0.6, coat: 0.3, coatRough: 0.5 },
   "gloss-black": { colour: "#0a0a0c", rough: 0.4, coat: 1, coatRough: 0.06 },
   plastic: { colour: "#121214", rough: 0.46, coat: 0.55, coatRough: 0.38, grain: "cast", tile: 14, bump: 0.35 },
@@ -82,6 +86,7 @@ export const SURFACES = {
   dimpled: { colour: "#060607", rough: 0.27, metal: 0.22, grain: "dimple", tile: 24, bump: 1 },
   /** Rough leatherette with upright furrows, as on Pentax. */
   bark: { colour: "#121416", rough: 0.34, grain: "bark", tile: 25, bump: 1.1 },
+  corded: { colour: "#1f2524", rough: 0.34, grain: "cord", tile: 25, bump: 1.1 },
   /** Flat covering with thin creases both ways, as on later Leicas and the Minolta SR-T. */
   creased: { colour: "#131417", rough: 0.3, grain: "crease", tile: 27, bump: 1.1 },
   /** Fine upright strokes, nearly smooth from a distance. */
@@ -95,9 +100,11 @@ export const SURFACES = {
   "window-frame": { colour: "#2c2c26", rough: 0.5, kind: "behind" },
   "window-eye": { colour: "#aab6c1", rough: 0.6, kind: "behind" },
   "window-gold": { colour: "#6b4a20", rough: 0.4, kind: "behind" },
-  "window-blue": { colour: "#101c33", rough: 0.3, kind: "behind" },
+  "window-blue": { colour: "#162a3e", rough: 0.3, kind: "behind" },
   "window-green": { colour: "#0f2a20", rough: 0.3, kind: "behind" },
   frosted: { colour: "#3d4247", rough: 0.5, kind: "behind" },
+  /** Moulded with a coarse grain that glitters, as the window that lights the frame lines of a rangefinder. */
+  "frosted-coarse": { colour: "#3d4247", rough: 0.5, kind: "behind", grain: "fine", tile: 5, bump: 1 },
   /** White reflector or diffuser behind a clear cover, as in a flash. */
   flash: { colour: "#c9cccb", rough: 0.32, metal: 0.25, kind: "behind" },
   "dial-white": { colour: "#d9d7cf", rough: 0.6, kind: "under" },
@@ -126,19 +133,21 @@ export const SURFACES = {
 type Named = keyof typeof SURFACES;
 /**
  * A surface from the table, or a variation of it: "leather#8f5729" has another colour,
- * "leather@1.4" a larger pattern and "leather*0.5" a flatter one. In this order, if there are several.
+ * "leather@1.4" a larger pattern, "leather*0.5" a flatter one and "leather~0.7" less shine.
+ * Several go together in the order @ * ~ #.
  */
-export type SurfaceName = Named | `${Named}${"@" | "*" | "#"}${string}`;
+export type SurfaceName = Named | `${Named}${"@" | "*" | "~" | "#"}${string}`;
 
 const known = new Map<string, Surface>();
 
 export function surface(name: SurfaceName): Surface {
   let found = known.get(name);
   if (!found) {
-    const [, base, size, depth, colour] = /^([\w-]+)(?:@([\d.]+))?(?:\*([\d.]+))?(#\w+)?$/.exec(name)!;
+    const [, base, size, depth, shine, colour] = /^([\w-]+)(?:@([\d.]+))?(?:\*([\d.]+))?(?:~([\d.]+))?(#\w+)?$/.exec(name)!;
     found = { ...(SURFACES[base as Named] as Surface) };
     if (size && found.tile) found.tile *= Number(size);
     if (depth && found.bump) found.bump *= Number(depth);
+    if (shine) found.shine = Number(shine);
     if (colour) found.colour = colour;
     known.set(name, found);
   }

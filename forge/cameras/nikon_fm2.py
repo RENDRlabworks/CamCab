@@ -9,24 +9,24 @@ from kit import *
 from parts import *
 
 ZONES = {
-    "chrome": "chrome",
-    "front": "chrome",
-    "bottom": "chrome",
+    "chrome": "chrome#d4d7db",
+    "front": "chrome#e3e7e9",
+    "bottom": "chrome#c9ccce",
     "black": "plastic-smooth",
-    "door": "satin-black",
-    "satin": "satin-black",
+    "door": "satin-black~0.85#101613",
+    "satin": "satin-black~0.74#0e1215",
     "dial": "matte-black",
-    "skin": "leatherette#151b1c",
-    "bright": "chrome-bright",
-    "turned": "chrome-turned",
-    "steel": "steel#c6c4bf",
+    "skin": "leatherette#182020",
+    "bright": "chrome-bright#c3c5c8",
+    "turned": "chrome-turned#c5c9cb",
+    "steel": "steel#d3d4d3",
     "gold": "brass",
     "cream": "enamel-white#efe6d2",
     "window": "window",
     "eye": "window-blue",
     "void": "void",
     "counter": "matte-black",
-    "lens": "satin-black",
+    "lens": "satin-black#222a23",
     "rubber": "rubber",
     "silver": "aluminium",
     "inner": "lens-black",
@@ -194,18 +194,21 @@ def housing(m):
     # Black chassis behind the casting, a little larger all round
     chassis = smooth_face(housing_outline(-0.5), D - 3, 23.6) & block(-60, 60, 0.25, 66.3, 0, 30)
     m.add(fine(m, chassis, [e for e in chassis.edges() if e.bounding_box().min.Z > 23.5 and e.length > 5], 0.4), "door")
-    whole = smooth_face(outline, 22.9, FACE, lean=9.5)
-    front = whole
-    # Its lower corners slope away, which leaves a round boss around the mount
-    for side in (-1, 1):
-        a = math.radians(-90 + side * 40.0)
-        n = np.array([math.cos(a), math.sin(a)])
-        p = np.array([AX, AY]) + n * 30.9
-        tilt = math.radians(13)
-        cut = Plane(origin=(p[0], p[1], FACE), x_dir=(-n[1], n[0], 0), z_dir=(n[0] * math.sin(tilt), n[1] * math.sin(tilt), math.cos(tilt)))
-        front -= cut * Pos(0, 0, 10) * Box(80, 60, 20)
-    boss = Pos(AX, AY, 25) * Cylinder(33.4, 2 * (FACE - 25)) & whole
-    front = front + boss
+    def casting(outline, face):
+        whole = front = smooth_face(outline, 22.9, face, lean=9.5)
+        # Its lower corners slope away, which leaves a round boss around the mount
+        for side in (-1, 1):
+            a = math.radians(-90 + side * 40.0)
+            n = np.array([math.cos(a), math.sin(a)])
+            p = np.array([AX, AY]) + n * 30.9
+            tilt = math.radians(13)
+            cut = Plane(origin=(p[0], p[1], face), x_dir=(-n[1], n[0], 0), z_dir=(n[0] * math.sin(tilt), n[1] * math.sin(tilt), math.cos(tilt)))
+            front -= cut * Pos(0, 0, 10) * Box(80, 60, 20)
+        return front + (Pos(AX, AY, 25) * Cylinder(33.4, 2 * (face - 25)) & whole)
+
+    front = casting(outline, FACE)
+    # Only its face is bare metal, the flanks are painted black like the chassis
+    m.add(casting(housing_outline(-0.18), FACE - 0.7), "door")
     rim = [e for e in front.edges() if e.bounding_box().min.Z > 23.2 and (e.center() - Vector(AX, AY, e.center().Z)).length > 5 and e.length > 3]
     front = soft(front, [e for e in rim if e.bounding_box().max.Y < 1.5], 1.4)
     rim = [e for e in front.edges() if e.bounding_box().min.Z > FACE - 0.01 and e.bounding_box().max.Y > 20 and (e.center() - Vector(AX, AY, FACE)).length > 5]
@@ -251,7 +254,10 @@ def panel(shrink=0.0):
 
 def prism(m):
     plain = roof()
-    cover = soft(plain, [e for e in plain.edges() if e.bounding_box().max.Y > 66.2], 0.95)
+    # The front edge is rolled over so far that hardly anything of the upright step stays flat
+    ahead = [e for e in plain.edges() if e.bounding_box().min.Z > 33.5 and e.bounding_box().max.Y > 66.2]
+    cover = soft(plain, ahead, 1.8)
+    cover = soft(cover, [e for e in cover.edges() if e.bounding_box().min.Z < -D and e.bounding_box().max.Z > 25 and e.bounding_box().max.Y > 66.2 and e.length > 30], 0.95)
     m.add(cover - (plan(panel(), 60, 100) - Pos(0, -0.55, 0) * plain), "front")
     m.add(plan(panel(0.1), 62, 100) & Pos(0, -0.18, 0) * plain, "skin")
     nose(m)

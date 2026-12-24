@@ -1,7 +1,7 @@
 """
 Leitz Summicron 50 mm f/2 for the Leica M (1956), the rigid one in chrome, with the lock at infinity.
 It stands on its mount with the front glass up and the scale for depth of field towards the viewer.
-Set to infinity and f/16.
+Set to infinity and f/16, with the iris open so that one can look into the glass.
 
 Measured from four photos that show one lens from all sides, which fix every ring to about a tenth of
 a millimetre, and from photos of its front, of the lock and of the mount.
@@ -15,18 +15,18 @@ from kit import _outward, _soften
 from parts import *
 
 ZONES = {
-    "barrel": "chrome-clean#d9dce0",
-    "focus": "chrome-clean#e4e4e4",
-    "mount": "chrome-clean#dee1e5",
+    "barrel": "aluminium#e2e5ea",
+    "focus": "aluminium#f9f8f9",
+    "mount": "aluminium#e6e8ec",
     "rim": "chrome-clean#d9dce0",
     "thread": "chrome-clean#c4c7cc",
-    "catch": "chrome-bright",
+    "catch": "chrome-bright#f2f2f7",
     "flange": "chrome-turned",
     "ledge": "aluminium#e2e4e8",
     "brass": "brass#a08468",
     "screw": "steel",
     "bead": "enamel-red#c3121c",
-    "namering": "satin-black#121216",
+    "namering": "lens-black#2c2c30",
     "inner": "lens-black",
     "rear": "matte-black",
     "backglass": "window#4c393b",
@@ -323,8 +323,8 @@ def aperture_ring(m):
     if m.hero:
         for a0, a1, count in ((76.15, 87.5, 6), (92.25, 114.3, 11)):
             half += [(a, GRIP - 0.22 * deep) for a, deep in flutes(a0 + 0.1, a1 - 0.1, count, ROUND_FLUTE)]
-        # The notch: a ramp down from the short grip, and a wall
-        half += [(a, GRIP - (a - 87.5) / 4.5 * 1.18) for a in (87.6, 89.0, 90.5, 92.0)] + [(92.15, plain)]
+        # The notch between them, cut like a V
+        half += [(89.87 + t * 2.3, GRIP - (1 - abs(t)) * 1.12) for t in (-1, -0.66, -0.33, 0, 0.33, 0.66, 1)]
     else:
         half += [(76.3, 21.78), (87.4, 21.78), (92.0, 20.88), (92.4, 21.78), (103.0, 21.78), (114.2, 21.78)]
     back = np.linspace(114.4, 133.25, 9 if m.hero else 4)
@@ -404,7 +404,7 @@ def front(m):
     pit = sg.box(-0.72, -1.1, 0.72, 0.45).union(sg.Point(0, 0.45).buffer(0.72, 10))
     around_glass([(a, -0.08, pit) for a in (141.0, -56.8)], "seam")
 
-    m.lens(Glass(at=(0, MOUNT + 37.15, 0), radius=16.4, axis="y", bulge=3.38, depth=50, iris=1.15, blades=10, coats=("#906e86", "#906c6c", "#64484a"), strength=1.3))
+    m.lens(Glass(at=(0, MOUNT + 37.15, 0), radius=16.4, axis="y", bulge=3.38, depth=38, iris=11.6, blades=10, coats=("#a07a7e", "#a88272", "#5c4640"), strength=1.3))
 
 
 # -- Mount -------------------------------------------------------------------

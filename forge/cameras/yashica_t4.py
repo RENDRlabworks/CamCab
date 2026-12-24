@@ -17,16 +17,16 @@ from parts import *
 PLASTIC = "plastic-smooth#11111c"
 
 ZONES = {
-    "shell": PLASTIC,
-    "frame": PLASTIC,
+    "shell": "plastic-smooth~0.74#0e0b11",
+    "frame": "plastic-smooth#28212b",
     "grip": "rubber#1f1f24",
     "panel": "chrome-bright#2c2c30",
-    "button": "plastic-smooth",
-    "display": "gloss-black",
+    "button": "plastic-smooth~0.86#120b13",
+    "display": "gloss-black~0.64#1e141e",
     "well": "matte-black",
     "thread": "gloss-black#050506",
-    "ring": "matte-black#19191c",
-    "ridges": "anodised",
+    "ring": "matte-black~0.85#0c0b10",
+    "ridges": "anodised~0.72#0c0b0f",
     "screw": "gunmetal#303034",
     "void": "void",
     # Windows
