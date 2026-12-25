@@ -125,7 +125,11 @@ ${DITHER_GLSL}
 // Patterns are read a little out of focus. Sharper than any lens, they would look drawn
 #define SOFT 1.74
 /** The same for coverings, set so that their detail is as strong as in photos. */
+#ifdef HERO
+#define SOFT_SKIN 1.9
+#else
 #define SOFT_SKIN 2.2
+#endif
 
 mat3 spin; // from the item to the world, without its size
 
@@ -230,7 +234,16 @@ vec4 pressed(vec3 n, out vec3 slope) {
   vec2 sheet = vec2(dot(vTurn.xy, vec2(65280.0, 255.0)), dot(vTurn.zw, vec2(65280.0, 255.0))) / (128.0 * fC.y);
   vec3 v = normalize(cross(n, length(n.xz) < 0.25 ? vec3(1.0, 0.0, 0.0) : vec3(n.z, 0.0, -n.x)));
   vec3 u = cross(v, n), dx = stepX * SOFT_SKIN / fC.y, dy = stepY * SOFT_SKIN / fC.y;
-  vec4 g = textureGrad(uGrain, vec3(sheet, fC.x), vec2(dot(dx, u), dot(dx, v)), vec2(dot(dy, u), dot(dy, v)));
+  vec2 du = vec2(dot(dx, u), dot(dx, v)), dv = vec2(dot(dy, u), dot(dy, v));
+#ifdef HERO
+  // Four reads on a tilted square. A single one out of focus shows the straight steps of its texels
+  float texel = sqrt(max(dot(du, du), dot(dv, dv)));
+  vec2 a = vec2(0.375, 0.125) * texel, b = vec2(-a.y, a.x);
+  vec4 g = 0.25 * (textureGrad(uGrain, vec3(sheet + a, fC.x), du, dv) + textureGrad(uGrain, vec3(sheet - a, fC.x), du, dv)
+    + textureGrad(uGrain, vec3(sheet + b, fC.x), du, dv) + textureGrad(uGrain, vec3(sheet - b, fC.x), du, dv));
+#else
+  vec4 g = textureGrad(uGrain, vec3(sheet, fC.x), du, dv);
+#endif
   slope = (u * (g.x - 0.5) + v * (g.y - 0.5)) * 4.0;
   return g;
 }
