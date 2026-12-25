@@ -70,7 +70,7 @@ def build(name: str, draft=False, paint=False, out=OUT):
             zones=list(model.zones),
             surfaces=list(model.zones.values()),
             glass=[
-                dict(at=[float(x) for x in g.at], radius=g.radius, axis=g.axis, bulge=g.bulge, depth=g.depth, iris=g.iris, blades=g.blades, coats=list(g.coats), strength=g.strength)
+                dict(at=[float(x) for x in g.at], radius=g.radius, axis=g.axis, bulge=g.bulge, depth=g.depth, iris=g.iris, blades=g.blades, coats=list(g.coats), strength=g.strength, wide=g.wide)
                 for g in model.glass
             ],
             factory=getattr(module, "FACTORY", "chrome"),

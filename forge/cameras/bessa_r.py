@@ -12,13 +12,13 @@ from parts import *
 
 ZONES = {
     "plate": "aluminium#e4e5e9",
-    "foot": "aluminium#eae8f2",
-    "control": "aluminium#d3d3de",
+    "foot": "aluminium#dfe0e6",
+    "control": "aluminium#d7d9e3",
     "steel": "chrome-clean#e1e1e8",
-    "skin": "creased@0.7*0.95#26262a",
+    "skin": "leather@0.42*0.26#2f2f35",
     # Smooth edge of the covering, and what lies behind it
     "trim": "satin-black#1b1b1e",
-    "front": "satin-black#2e2e32",
+    "front": "satin-black#38383c",
     "door": "satin-black~0.92#0d0b11",
     "lever": "plastic-smooth#3d3a44",
     "rubber": "rubber#37353b",

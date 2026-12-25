@@ -15,22 +15,22 @@ from parts import *
 ZONES = {
     # Metal
     "metal": "chrome",
-    "base": "chrome",
-    "bright": "chrome-turned",
+    "base": "chrome#cbced1",
+    "bright": "chrome-turned#cfd3d9",
     "lever": "chrome-clean",
     "polish": "chrome-bright",
     "nickel": "nickel",
     "etched": "aluminium#e2dfd5",
-    "centre": "chrome-turned",
+    "centre": "chrome-turned#dee2e5",
     "rivet": "aluminium#dccdbf",
     "shoe": "aluminium",
     # Black parts
-    "skin": "lumped@0.85*0.6#24282a",
+    "skin": "leatherette@1.3*0.85#1b2220",
     "strip": "satin-black~0.4",
-    "tab": "plastic-smooth",
+    "tab": "plastic-smooth~0.64#0d120f",
     "dial": "plastic-smooth",
-    "rim": "anodised",
-    "slate": "plastic-grey#5c6169",
+    "rim": "anodised~0.45#0c1011",
+    "slate": "plastic-grey#5b6264",
     "barrel": "anodised",
     "cone": "matte-black",
     "eyecup": "plastic-smooth~0.6",
@@ -507,11 +507,8 @@ def lens(m):
         steps += [(r, z), (r - 0.15, z - 0.03), (r - 0.19, z - 0.3)]
     m.turn([*steps, (6.62, 0.38), (6.6, -0.4)], "barrel", at=at, bevel=0, smooth=18, marks=0.2, segments=96)
     # The glass is a little larger than its opening. The iris is nearly closed and lies 8 mm deep
-    m.lens(Glass(at=(*AXIS, FRONT + 0.27), radius=7.0, bulge=0.83, depth=17, iris=0.5, blades=6, coats=("#140e18", "#1a141e", "#b0aeb2"), strength=3.6))
-    # Seen at an angle, the inside of this lens is bright on the near side and dark on the far one, the reverse
-    # of what the shader draws. A negative radius turns the curves of the inner glasses round
-    glass = m.glass[-1]
-    glass.radius, glass.iris = -glass.radius, -glass.iris
+    # The blades fill its whole width: bright steel on the near side, in the shade of the barrel on the far one
+    m.lens(Glass(at=(*AXIS, FRONT + 0.27), radius=7.0, bulge=0.83, depth=17, iris=0.5, blades=6, coats=("#33203a", "#43284e", "#4a484f"), strength=3.6, wide=1.7))
 
     def name(items, zone, wide):
         for angle, letter in items:

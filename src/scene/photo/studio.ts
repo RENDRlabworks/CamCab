@@ -159,6 +159,10 @@ export const LIGHT_STUDIO: Studio = {
   power: 1.7,
   above: 19,
   boxes: [
+    // Low on the back wall there is shade, so tops seen from a flat angle are darker than fronts
+    { at: [0, 0.83, -2.88], size: [2.0, 0.66], soft: 0.6, colour: "#000", power: -0.42 },
+    // Right under the item the paper is so bright that it burns out in photos
+    { at: [0, -3, 0.2], size: [2.4, 2.1], soft: 0.7, colour: "#ffffff", power: 0.75 },
     { at: [-2.71, 1.2, 0.49], size: [1.37, 1.18], soft: 0.16, colour: "#fdfeff", power: 1.53 },
     { at: [2.54, 1.01, 1.24], size: [3.04, 1.42], soft: 0.16, colour: "#fffefd", power: 1.31 },
     { at: [0, 2.95, 0.52], size: [1.66, 1.09], soft: 0.25, colour: "#ffffff", power: 0.28 },

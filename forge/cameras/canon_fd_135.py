@@ -15,16 +15,16 @@ from kit import _outward, _soften
 from parts import *
 
 ZONES = {
-    "breech": "silver-paint#e8ebee",
+    "breech": "silver-paint#e2e6e9",
     "line": "silver-paint#9a9ca2",
     "barrel": "lens-black#24231f",
     "stops": "lens-black#24231f",
     "sleeve": "satin-black#2a2d29",
-    "hood": "chrome-bright#484a49",
-    "grip": "chrome-bright#40413d",
-    "recess": "lens-black#121511",
-    "thread": "black-chrome#3c3e3c",
-    "nameplate": "black-chrome#2c2d2c",
+    "hood": "chrome-bright#525452",
+    "grip": "chrome-bright#454641",
+    "recess": "lens-black~0.82#0b100b",
+    "thread": "black-chrome#313231",
+    "nameplate": "black-chrome#3f4140",
     "plate": "satin-black#2a2a2a",
     "tube": "lens-black",
     "bore": "black-chrome#0c0c0b",

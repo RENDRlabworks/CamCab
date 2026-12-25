@@ -133,6 +133,26 @@ export function fieldOf({ head, position, normal, uv, zone, index, shade }: Omit
     }
   }
 
+  // Whatever can be seen from outside along an edge of the volume is not inside a part, even behind a loose sheet
+  const outside = new Uint8Array(total);
+  const look = (from: number, step: number, count: number) => {
+    for (let id = from, n = 0; n < count && reach[id] > 0.81; id += step, n++) outside[id] = 1;
+  };
+  for (let k = 0; k < nz; k++) {
+    for (let j = 0; j < ny; j++) {
+      look(k * slab + j * row, 1, nx);
+      look(k * slab + j * row + nx - 1, -1, nx);
+    }
+    for (let i = 0; i < nx; i++) {
+      look(k * slab + i, row, ny);
+      look(k * slab + (ny - 1) * row + i, -row, ny);
+    }
+  }
+  for (let id = 0; id < slab; id++) {
+    look(id, slab, nz);
+    look((nz - 1) * slab + id, -slab, nz);
+  }
+
   const data = new Uint8Array(total * 4);
   for (let k = 0, id = 0; k < nz; k++) {
     for (let j = 0; j < ny; j++) {
@@ -144,7 +164,7 @@ export function fieldOf({ head, position, normal, uv, zone, index, shade }: Omit
         // The surface goes on a little to all sides of the point, so beside it only what is beyond that counts
         const aside = Math.max(Math.sqrt(Math.max(reach[id] - up * up, 0)) - 0.6, 0);
         const far = Math.hypot(up, aside);
-        const d = up < -0.5 * Math.sqrt(reach[id]) ? -far : far;
+        const d = up < -0.5 * Math.sqrt(reach[id]) && !outside[id] ? -far : far;
         data[id * 4] = Math.round((Math.min(Math.max(d + INSIDE, 0), INSIDE + REACH) / (INSIDE + REACH)) * 255);
         data[id * 4 + 1] = of[p];
         data[id * 4 + 2] = open[p];

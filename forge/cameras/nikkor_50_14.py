@@ -14,9 +14,9 @@ from kit import _soften
 from parts import *
 
 LENS_ZONES = {
-    "lens": "satin-black~0.82#0b0c0d",
-    "lenscone": "enamel-new#29262b",
-    "lenssilver": "chrome#ebe9ed",
+    "lens": "satin-black~0.70#0d0b0b",
+    "lenscone": "enamel-deep#404142",
+    "lenssilver": "chrome#dedde1",
     "steel": "steel#cbc9c4",
     "black": "satin-black",
     "inner": "lens-black~0.45#0d0b0f",
@@ -34,9 +34,20 @@ LENS_ZONES = {
 }
 
 ZONES = LENS_ZONES | {
-    "mount": "chrome",
-    "rear": "cell#4b3a5c",
-    "reardisc": "cell#7d5a55",
+    "mount": "chrome-bright",
+    "lever": "gunmetal#8f9094",
+    "inkrearwall": "void~0.2#4b374e",
+    "inkrearring": "void~0.2#5a465c",
+    "inkrearcone": "void~0.2#756068",
+    "inkreardisc": "void~0.2#bd968b",
+    "inkreardisc1": "void~0.2#b69189",
+    "inkreardisc2": "void~0.2#af8b87",
+    "inkreardisc3": "void~0.2#a88585",
+    "inkreardisc4": "void~0.2#a07f83",
+    "inkreardisc5": "void~0.2#987881",
+    "inkrearshine": "void~0.2#bf9f97",
+    "inkreargleam": "void~0.2#cbada6",
+    "inkrearglint": "void~0.2#dfcdcc",
 }
 
 FACTORY = "two-tone"
@@ -222,8 +233,9 @@ class Lay:
     def turn(self, profile, zone, **options):
         self.m.turn(profile, zone, at=self.at, axis=self.axis, **options)
 
-    def on(self, mesh, zone, shade="point"):
-        self.m.mesh(place(mesh, at=self.at, matrix=self.way), zone, shade=shade)
+    def on(self, mesh, zone, shade="point", marks=0.0):
+        turned = (np.asarray(self.at, float), self.way @ [0, 0, 1.0], marks) if marks else None
+        self.m.mesh(place(mesh, at=self.at, matrix=self.way), zone, shade=shade, turned=turned)
 
     def mark(self, shape, radius, z, angle, zone):
         self.on(around(shape, radius, z, at_angle=90 + angle), zone)
@@ -406,39 +418,82 @@ def front(lay):
 
 # -- The back, only on the lens alone ------------------------------------------
 
+GLINT = (105, 257)
+"""Where the lamp is mirrored in the rear glass, in degrees."""
+
+
+def rear_glass(lay):
+    """
+    The last glass, as the recess that one sees in it: a violet wall, and behind the hole at its end the light that
+    falls through the lens. These mirror images lie as deep as they look, so they shift when the lens turns.
+    """
+    hero = lay.m.hero
+    around = dict(bevel=0, smooth=180, marks=0, shade="point", segments=96 if hero else 24)
+    rim, hole, end = (17.35, -6.35), (14.1, 0.5), (15.1, 4.2)
+    wall = lambda t, inside=0.0: (rim[0] + (hole[0] - rim[0]) * t - inside, rim[1] + (hole[1] - rim[1]) * t)
+    lay.turn([wall(t) for t in np.linspace(1, 0, 5 if hero else 2)], "inkrearwall", **around)
+    lay.turn([end, (14.6, 2.35), hole], "inkrearcone", **around)
+    steps = [(0, end[0], "inkreardisc")]
+    if hero:
+        edges = (end[0], 13.2, 11.6, 10, 8.2, 6, 0)
+        steps = [(r0, r1, "inkreardisc" + (str(i) if i else "")) for i, (r1, r0) in enumerate(zip(edges, edges[1:]))]
+    for r0, r1, zone in steps:
+        lay.turn([(r, end[1]) for r in np.linspace(r0, r1, 3)], zone, **around)
+    if not hero:
+        return
+    # The threads of the barrel show as fine rings close to the rim
+    for depth in (0.45, 0.75, 1.1, 1.55, 2.2):
+        t = depth / (hole[1] - rim[1])
+        lay.turn([wall(t + 0.018, 0.02), wall(t, 0.02)], "inkrearring", **around)
+    # A lamp is mirrored in the edge of a glass further in, as a sickle
+    for wide, high, zone in ((2.0, 1.6, "inkrearshine"), (1.1, 1.55, "inkreargleam"), (0.45, 1.5, "inkrearglint")):
+        t = np.linspace(0, 1, 25)
+        a, inner = np.radians(GLINT[0] + (GLINT[1] - GLINT[0]) * t + 90), 10.28 - wide * np.sin(math.pi * t) ** 1.5
+        at = lambda r, k: (r * math.cos(a[k]), r * math.sin(a[k]), high)
+        lay.on(faceted(np.array([[at(10.3, k), at(inner[k], k), at(inner[k + 1], k + 1), at(10.3, k + 1)] for k in range(24)])), zone)
+
+
+FLANGE, PLATE = 0.35, 0.35
+"""How far the flange of the bayonet stands out, and how far the plate with the screws lies back."""
+
 
 def mount(m, at):
     """The back as measured in the photo of it: the plate, the bayonet, and a black ring with a collar around the glass."""
     lay = Lay(m, np.array(at, float), "y")
-    # Silver plate with two fine lines, and the dark gap between it and the skirt
-    lay.turn([(21.9, 0), (25.05, 0), (25.1, 0.08), (25.22, 0.08), (25.27, 0), (27.8, 0), (27.85, 0.06), (27.95, 0.06), (28.0, 0), (28.72, 0), (28.75, 0.05), (28.75, 1.8)], "mount", bevel=0, marks=0.5)
+    # Polished flange, a turned band around it and the plate with the screws, each lower than the one before.
+    # Dark gaps between them, which are seen from the near side only
+    lay.turn([(21.9, -FLANGE), (23.55, -FLANGE), (23.6, 0.05 - FLANGE)], "mount", bevel=0, marks=0.2)
+    lay.turn([(23.6, 0.05 - FLANGE), (23.6, 0)], "inner", bevel=0)
+    lay.turn([(23.6, 0), (25.15, 0), (25.2, 0.05)], "mount", bevel=0, marks=1)
+    lay.turn([(25.2, 0.05), (25.2, PLATE)], "inner", bevel=0)
+    lay.turn([(25.2, PLATE), (27.84, PLATE), (27.9, PLATE + 0.06), (27.96, PLATE), (28.7, PLATE), (28.75, PLATE + 0.05), (28.75, 1.8)], "mount", bevel=0, marks=0.42)
     lay.turn([(28.7, 1.6), (30.0, 1.6)], "inner", bevel=0)
     # Bayonet with its three lugs
-    lay.turn([(21.5, -4.2), (21.55, -4.5), (21.84, -4.55), (21.92, -4.4), (21.92, 0.05)], "mount", bevel=0.05, marks=0.5)
+    lay.turn([(21.5, -4.2), (21.55, -4.5), (21.84, -4.55), (21.92, -4.4), (21.92, 0.05)], "mount", bevel=0.05, marks=0.6)
     for a0, a1 in ((180, 235), (62, 119.5), (-69, -5)):
-        lay.on(curved(21.7, 23.4, -4.6, -3.1, a0, a1), "mount", shade="atlas")
-    # Black ring with a fine line in it, and the cell of the rear glass, which stands out further
-    lay.turn([(17.8, -4.15), (19.25, -4.15), (19.3, -4.0), (19.4, -4.0), (19.45, -4.25), (21.55, -4.25)], "black", bevel=0, marks=0.1)
+        lay.on(curved(21.7, 23.4, -4.6, -3.1, a0, a1), "mount", shade="atlas", marks=0.6)
+    # The cell of the rear glass, and the collar around it. It leaves a gap at the lever, and is higher on one side
     lay.turn([(17.3, -5.9), (17.38, -6.5), (17.48, -6.6), (17.75, -6.6), (17.85, -6.5), (17.85, -4.1)], "black", bevel=0.04, marks=0.1)
-    # The collar around it leaves a gap at the lever, and is higher on one side
     step = 3 if m.hero else 15
     lay.on(curved(18.65, 19.15, -7.5, -4.1, -119.5, 48.5, step), "black", shade="atlas")
     lay.on(curved(18.65, 19.15, -8.9, -4.1, -178.5, -119.5, step), "black", shade="atlas")
-    # The glass, with the lighter disc that the light through the lens draws on it
-    dome = lambda q0, q1, n: [(17.35 * math.cos(q), -6.35 - 1.9 * math.sin(q)) for q in np.linspace(q0, q1, n)]
-    middle = math.acos(13.4 / 17.35)
-    for profile, zone in ((dome(0, middle, 5), "rear"), (dome(middle, math.pi / 2, 7), "reardisc")):
-        v, n, f = lathe([(r, -z) for r, z in profile], bevel=0, smooth=180, segments=96 if m.hero else 28)
-        lay.on(place((v, n, f), at=(0, 0, 0), axis="-z"), zone)
+    rear_glass(lay)
+    # Black ring with a fine line in it
+    line = [(17.8, -4.15), (19.25, -4.15), (19.3, -4.0), (19.4, -4.0), (19.45, -4.25)]
     if not m.hero:
+        lay.turn(line + [(21.55, -4.25)], "black", bevel=0, marks=0.1)
         return
-    # The slot in the black ring with the lever of the aperture
-    lay.on(curved(19.45, 20.9, -4.3, -4.1, 70, 96), "void")
-    lay.on(curved(20.15, 20.85, -5.3, -4.0, 73.2, 82.8), "steel")
+    # It is cut out for the lever of the aperture, which has a small foot beside it
+    lay.turn(line + [(19.45, -3.1)], "black", bevel=0, marks=0.1)
+    lay.on(curved(19.45, 21.55, -4.25, -3.1, 96, 430), "black", shade="atlas")
+    lay.on(curved(20.95, 21.55, -4.25, -3.1, 70, 96), "black", shade="atlas")
+    lay.on(curved(19.4, 21.0, -3.2, -3.1, 69, 97), "void")
+    lay.on(curved(20.0, 20.95, -5.4, -3.2, 73.2, 83.2), "lever", shade="atlas")
+    lay.on(curved(19.45, 20.25, -4.9, -3.2, 84.0, 89.0), "lever", shade="atlas")
     down = lambda mesh, x, y, z: place(mesh, at=(x, y, z), axis="-z")
     for a, turned in ((0, -9), (60, -15), (120, -58), (180, 38), (240, 69)):
         t = math.radians(90 + a)
         for mesh, high, zone in ((screw(1.8, height=0.12, turn=turned), 0, "steel"), (slit(1.8, 0.12, turned), 0, "inkdark"), (flat(disc2d(1.97, inner=1.72)), 0.03, "inkdark")):
-            lay.on(down(mesh, 26.5 * math.cos(t), 26.5 * math.sin(t), -high), zone)
+            lay.on(down(mesh, 26.5 * math.cos(t), 26.5 * math.sin(t), PLATE - high), zone)
     # The slot that takes the pin of the camera, open toward the skirt
-    lay.on(down(flat(slot2d(3.8, 1.75, 0.85)), 26.8, -0.3, -0.04), "void")
+    lay.on(down(flat(slot2d(3.8, 1.75, 0.85)), 26.8, -0.3, PLATE - 0.04), "void")

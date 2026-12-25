@@ -19,10 +19,10 @@ TITANIUM_SHADE = "aluminium#8f8988"
 
 ZONES = {
     # Titanium plates, and the dials and rings made of it
-    "metal": "aluminium#bcb6b3",
-    "dial": "aluminium#aeabb1",
+    "metal": "aluminium#c0bbb8",
+    "dial": "aluminium#aba8ae",
     "lens": TITANIUM,
-    "polish": "chrome-bright#cbc8c7",
+    "polish": "chrome-bright#c4c2c1",
     "screw": "chrome-turned#bab6ae",
     "battery": "aluminium#d2c5c1",
     # Black parts
@@ -30,11 +30,11 @@ ZONES = {
     "shell": "gunmetal#3d3c3e",
     "smooth": "plastic-smooth~0.61#0f0b11",
     "black": "matte-black",
-    "strip": "chrome-bright#222524",
+    "strip": "chrome-bright#2a2b27",
     "ring": "matte-black#19191c",
     "cone": "matte-black~0.62#0d1213",
-    "bubble": "gloss-black#67676c",
-    "release": "plastic-smooth#424246",
+    "bubble": "gloss-black#686767",
+    "release": "plastic-smooth#434243",
     "void": "void",
     # Windows
     "window": "window",

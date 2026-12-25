@@ -42,7 +42,7 @@ On an iPhone, add CamCab to the Home Screen before you start adding items. Safar
 | --- | --- |
 | `src/lib` | Records, storage, photo compression, app state, the AI contract, the list of known cameras |
 | `src/scene` | The rack, the lifted item, finishes, light |
-| `src/scene/photo` | Materials, leather and metal patterns, the studio, loading models |
+| `src/scene/photo` | Materials, leather and metal patterns, reflections, the studio, loading models |
 | `src/components` | The page over the scene: rack list, record, photo, form |
 | `src/app` | Page, theme tokens, icons, the AI route |
 | `public/models` | The 3D models, two files each |
@@ -50,4 +50,4 @@ On an iPhone, add CamCab to the Home Screen before you start adding items. Safar
 
 An entry whose name fits a camera in `src/lib/library.ts` is shown as exactly that camera. Any other entry borrows the closest body of its type, without the names on it. Finish and size work on both.
 
-The scene draws only when something moves. Each item is one mesh and one draw call: up to 17,000 triangles on the shelf, and up to 175,000 for the one that is lifted.
+The scene draws only when something moves. Each item is one mesh and one draw call: up to 17,000 triangles on the shelf, and up to 175,000 for the one that is lifted. A lifted item also gets a small volume of its own shape, made in a worker, so that polished parts mirror the parts beside them.

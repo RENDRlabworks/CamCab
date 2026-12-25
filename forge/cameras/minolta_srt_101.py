@@ -16,15 +16,16 @@ from parts import *
 ZONES = {
     "chrome": "chrome",
     "bright": "chrome-bright#d0d1d8",
-    "turned": "chrome-turned#dcdee7",
-    "sheet": "chrome-clean#dbdde7",
+    "turned": "chrome-turned#e1e3ec",
+    "sheet": "chrome-clean#e1e4ee",
+    "neck": "chrome#e1e6f0",  # matt chrome that stays chrome on a black camera
     "shade": "chrome#8d8e95",  # chrome that only sees the parts beside it
-    "cast": "satin-black",
-    "gloss": "enamel-new",
+    "cast": "satin-black~0.63#0d1114",
+    "gloss": "enamel-new~0.65#0c0b10",
     "skin": "beaded@0.85*0.42#0a0a0e",
     "black": "matte-black",
-    "plastic": "plastic-smooth",
-    "face": "matte-black#2d2b2c",
+    "plastic": "plastic-smooth~0.80#0b0c11",
+    "face": "matte-black#212021",
     "void": "void",
     "eye": "window-blue",
     "counter": "dial-black",
@@ -169,6 +170,15 @@ def between(a, b, t):
     if angle < 1e-4:
         return np.repeat(a[None], len(t), 0)
     return (np.sin((1 - t) * angle)[:, None] * a + np.sin(t * angle)[:, None] * b) / math.sin(angle)
+
+
+def bowed(points, times=2):
+    """A line whose corners are cut until it runs in a curve. Its ends stay where they are."""
+    for _ in range(times):
+        points = np.asarray(points, float)
+        a, b = points[:-1], points[1:]
+        points = np.concatenate([points[:1], np.stack([0.75 * a + 0.25 * b, 0.25 * a + 0.75 * b], 1).reshape(-1, 2)[1:-1], points[-1:]])
+    return [tuple(p) for p in points]
 
 
 def pebble(points, radii, steps=4):
@@ -372,7 +382,7 @@ def round_edge(depth, r, steps=3):
 
 def shell(m):
     steps = 3 if m.hero else 1
-    front, rear = way(0.55, 5.05), way(2.95, 5.05, back=True)
+    front, rear = way(0.55, 4.95), way(2.95, 4.95, back=True)
     if not m.hero:
         front, rear = front[::2], rear[::2]
     # Base plate with round edges. The door closes over it at the back
@@ -380,6 +390,7 @@ def shell(m):
     turn = [(2 - 2 * math.cos(a), -2 + 2 * math.sin(a)) for a in np.linspace(0, math.pi / 2, 9 if m.hero else 3)]
     for line, high in ((way(0, 0), 6.72), (way(0, 0, back=True), 2.6)):
         m.mesh(ribbon(line if m.hero else line[::2], 0, high, [(0, 0, -2.5), *((0, d, out) for d, out in turn), (1, 0, 0)]), "chrome")
+        m.mesh(ribbon(line, high - 0.03, high - 0.03, [(0, 0, 0), (0, 0, -0.32)]), "black", shade="point", seen="hero")
     inner = case(2.6, 5.6, 1.3)
     # The rewind button lies in a hollow whose floor rises gently to the surface
     hollow = plan(sg.Point(-37.9, -4.65).buffer(4.66, 24).union(sg.box(-50, -9.31, -37.9, 0.01)), -1, 2.6)
@@ -394,9 +405,10 @@ def shell(m):
 
     # Dark core that shows in the seams
     m.add(case(6.6 if m.hero else 5.0, 60.2, 0.9), "black")
+    m.add(block(-72.3, -70.5, 2.5, 6.65, -3.4, 0.1), "black", seen="hero")
     # Black strips of the casting in front, of casting and door at the back
     m.mesh(ribbon(front, 6.55, 9.4, round_edge(0.05, 0.5, steps)), "gloss")
-    m.mesh(ribbon(front, cover(front[:, 1]) - 0.4, level(front[:, 1]) - 0.05, round_edge(-0.05, 0.6, steps)), "gloss")
+    m.mesh(ribbon(front, cover(front[:, 1]) - 0.4, level(front[:, 1]) + 0.1, round_edge(-0.05, 0.6, steps)), "gloss")
     m.mesh(ribbon(rear, 2.5, 4.1, round_edge(0.05, 0.45, steps)), "gloss")
     m.mesh(ribbon(rear, 4.0, 6.5, round_edge(0.3, 0.5, steps)), "gloss")
     # Under the chrome a bead that hangs over a flat band
@@ -407,12 +419,12 @@ def shell(m):
     m.mesh(ribbon(front, 8.9, cover(front[:, 1]), round_edge(0.2, 0.25, steps)), "skin")
     m.mesh(ribbon(rear, 6.0, cover(rear[:, 1]), round_edge(0.15, 0.25, steps)), "skin")
 
-    # Hinge of the door, in three pieces, and the bar over its latch
-    for y0, y1 in ((3.0, 17.9), (18.1, 43.6), (43.8, 58.3)):
+    # Hinge of the door, in three pieces that end under a metal plate, and the bar over its latch
+    for y0, y1 in ((3.0, 17.9), (18.1, 43.6), (43.8, 57.45)):
         m.turn([(0, 0), (0.95, 0), (0.95, y1 - y0), (0, y1 - y0)], "sheet", at=(-73.15, y0, -1.2), axis="y", bevel=0.12, segments=20 if m.hero else 8, shade="point")
-    m.turn([(0.8, 0), (0.8, 0.75), (0, 0.8)], "cast", at=(-73.0, 58.2, -1.2), axis="y", bevel=0.1, segments=16, shade="point", seen="hero")
-    bar = hull([(x, y, z) for y in (4.0, 59.2) for x, z in ((71.0, 5.0), (72.5, 5.0), (73.1, 0.3), (73.1, -4.7), (72.8, -5.0), (71.0, -5.0))])
-    m.add(soft(bar, edges_at(bar, 59.2), 0.35), "gloss")
+    m.add(plan(sg.Polygon([(-73.2, -3.1), (-73.2, -1.4), (-72.2, 1.1), (-71.5, 1.1), (-71.5, -3.1)]), 57.3, 59.45), "shade", seen="hero")
+    bar = hull([(x, y, z) for y in (4.0, 59.42) for x, z in ((71.0, 5.0), (72.5, 5.0), (73.1, 0.3), (73.1, -4.7), (72.8, -5.0), (71.0, -5.0))])
+    m.add(soft(bar, edges_at(bar, 59.42), 0.35), "black")
 
 
 # -- Top plate with the housing of the prism --------------------------------
@@ -459,16 +471,22 @@ def housing(m):
     round_off = (0.8, 1.05, 2.4, 1.8, 0.9, 0.5, 1.5)
     prism = pebble([(MID + s * u, y, z) for u, y, z in rows for s in (-1, 1)], [r for r in round_off for _ in (0, 1)], 5 if m.hero else 1)
     (v, n, f), balls = above(prism[0], 73.84), above(prism[1], 73.84, closed=False)
-    # The lower planes lie low over the chrome top, which they mirror. It is as light as the sky. They and the
-    # roof carry their light at the corners, so that what they touch leaves no dark streaks on them
-    lower = np.cross(crease - bend, bend - rows[0])
+    # The crease hardly shows: light turns from the upper plane to the lower one over the whole of the latter. The lower
+    # one on the open side and the roof carry their light at the corners, so that what they touch leaves no dark streaks
+    along, lower = (crease - bend) / np.linalg.norm(crease - bend), np.cross(crease - bend, bend - rows[0])
     lower /= np.linalg.norm(lower)
-    plain = []
-    for normal, facing in ((lower, (0.83, 0.53, 0.14)), (lower * [-1, 1, 1], (-0.95, 0.3, 0.0)), ((0, 0.9763, -0.2167), (0, 0.9763, -0.2167))):
-        mine = n @ normal > 0.9995
-        n[mine] = np.array(facing) / np.linalg.norm(facing)
-        plain.append(mine[f].all(1))
-    plain = np.any(plain, axis=0)
+    upper = np.array([1.0, 0.555, -0.1545]) / np.linalg.norm([1.0, 0.555, -0.1545])
+    down = np.cross(along, lower)
+    down *= -np.sign(down[1])
+    plain = (n @ np.array([0, 0.9763, -0.2167]) > 0.9995)[f].all(1)
+    for s in (-1, 1):
+        facing, spot = n * [s, 1, 1], (v - [MID, 0, 0]) * [s, 1, 1] - bend
+        mine = facing @ lower > 0.9995
+        plain |= mine[f].all(1) & (s > 0)
+        turning = (abs(facing @ along) < 0.01) & (np.minimum(facing @ upper, facing @ lower) > 0.955)
+        t = np.clip(spot @ down / (spot[mine] @ down).max(), 0, 1)[:, None]
+        q = upper * (1 - t) + lower * t
+        n[turning] = (q / np.linalg.norm(q, axis=1, keepdims=True) * [s, 1, 1])[turning]
     m.add(top, "chrome")
     m.mesh((v, n, f[~plain]), "chrome")
     m.mesh([(v, n, f[plain]), balls], "chrome", shade="point")
@@ -584,7 +602,8 @@ def beam(hero):
         wall = np.array([0.0, 0.1, 0.995])
         y = 67.32 + h / steep
         ground = min(h - 0.4, -0.3)
-        column = [(67.32 + ground / steep, ground, wall), *((y + corner_cut - small * math.sin(lean * (1 - t)), h - small + small * math.cos(lean * (1 - t)), between(wall, n, np.array([t]))[0]) for t in turn)]
+        middle = (ground + h - 0.17) / 2
+        column = [(67.32 + ground / steep, ground, wall), (67.32 + middle / steep, middle, wall), *((y + corner_cut - small * math.sin(lean * (1 - t)), h - small + small * math.cos(lean * (1 - t)), between(wall, n, np.array([t]))[0]) for t in turn)]
         for t in turn:
             q = between(n, np.array([0.0, 1, 0]), np.array([t]))[0]
             column.append((top - edge + edge * math.sin(t * math.pi / 2), h - edge + edge * math.cos(t * math.pi / 2), q))
@@ -602,7 +621,7 @@ def beam(hero):
 
 def mount(m):
     # Black mirror box behind the chrome front. Its sides run almost straight up to the shoulders
-    box = [(CENTRE + s * w, y) for s, rows in ((1, ((54.9, 30.45), (41.0, 31.6), (34.0, 31.8), (30.0, 31.5))), (-1, ((30.0, 31.5), (34.0, 31.8), (41.0, 31.6), (54.9, 30.45)))) for y, w in rows]
+    box = [(CENTRE + s * w, y) for s, rows in ((1, ((55.15, 30.45), (41.0, 31.6), (34.0, 31.8), (30.0, 31.5))), (-1, ((30.0, 31.5), (34.0, 31.8), (41.0, 31.6), (55.15, 30.45)))) for y, w in rows]
     ring = [(CENTRE + w, y, 25.9) for y, w in SIDE] + [(CENTRE, 2.1, 25.9)] + [(CENTRE - w, y, 25.9) for y, w in reversed(SIDE)]
     curve = Spline(*ring)
     round_foot = sg.Polygon([(p.X, p.Y) for p in curve.positions([float(t) for t in np.linspace(0, 1, 161 if m.hero else 41)])])
@@ -621,18 +640,19 @@ def mount(m):
 
     # Raised ring with a tab around the pin that couples the aperture, then the flange of the bayonet
     sides = 40 if m.hero else 14
-    tab = sg.Polygon([(-9.5, 56.0), (-9.45, 60.6), (-9.0, 63.6), (-5.3, 65.35), (-2.2, 63.5), (0.6, 63.0), (0, 56)])
-    ring = sg.Point(AX, AY).buffer(30.8, sides).union(tab.buffer(-0.3).buffer(0.6, 4).buffer(-0.3, 4))
+    tab = sg.Polygon([(-9.5, 56.0), (-9.35, 58.6), (-8.75, 62.85), (-5.4, 64.95), (-1.5, 62.6), (0, 56)])
+    ring = sg.Point(AX, AY).buffer(30.8, sides).union(tab.buffer(-0.8).buffer(0.8, 6))
     ring = ring.buffer(1.0, 6).buffer(-1.0, 6)
-    m.mesh(place(slab(ring.difference(sg.Point(AX, AY).buffer(27, sides)), SEAT - PLATE + 0.1, edge=0.62, steps=4 if m.hero else 1), at=(0, 0, PLATE - 0.1)), "chrome")
+    m.mesh(place(slab(ring.difference(sg.Point(AX, AY).buffer(27, sides)), SEAT - PLATE + 0.1, edge=0.75, steps=4 if m.hero else 1), at=(0, 0, PLATE - 0.1)), "chrome")
     m.turn([(29.5, SEAT - 0.4), (29.5, SEAT + 0.45), (24, SEAT + 0.45)], "turned", at=(AX, AY, 0), bevel=0.12)
-    m.turn([(1.45, 0), (1.45, 0.35), (1.2, 0.5), (0.95, 0.5)], "bright", at=(-6.15, 61.95, SEAT), bevel=0.08, shade="point")
-    m.turn([(0.87, 0), (0.87, 3.0), (0, 3.05)], "bright", at=(-6.15, 61.95, SEAT), bevel=0.12, shade="point")
+    m.turn([(1.45, 0), (1.45, 0.35), (1.2, 0.5), (0.95, 0.5)], "bright", at=(-6.1, 61.7, SEAT), bevel=0.08, marks=0.1, shade="point")
+    pin = disc2d(0.93, segments=28).intersection(shapely.affinity.rotate(sg.box(-2, -0.42, 2, 2), 38.0, origin=(0, 0)))
+    m.mesh(place(slab(pin, 3.0, edge=0.12), at=(-6.1, 61.7, SEAT)), "bright", shade="point")
     # Red dot to line the lens up with, button that frees it, screws
-    m.turn([(1.43, -0.6), (1.43, 0.85), (1.15, 1.0), (1.06, 0.85)], "bright", at=(7.65, 71.15, BAND - 0.1), bevel=0.08, shade="point")
+    m.turn([(1.43, -0.6), (1.43, 0.85), (1.15, 1.0), (1.06, 0.85)], "bright", at=(7.65, 71.15, BAND - 0.1), bevel=0.08, marks=0.1, shade="point")
     m.turn([(1.08, 0.82), (0, 0.9)], "bead", at=(7.65, 71.15, BAND - 0.1), bevel=0, shade="point")
-    m.turn([(3.25, 0), (3.25, 1.5), (2.55, 2.9), (2.45, 3.0)], "bright", at=(30.25, 60.74, PLATE), bevel=0.05, teeth=(24, 0.65, -1.0, 4.0, "v") if m.hero else None)
-    m.turn([(2.5, 2.6), (2.5, 3.1), (2.2, 3.25), (0, 3.1)], "turned", at=(30.25, 60.74, PLATE), bevel=0.05)
+    m.turn([(3.25, 0), (3.25, 1.4), (2.36, 2.95), (2.3, 3.0)], "bright", at=(30.25, 60.74, PLATE), bevel=0.05, marks=0.1, teeth=(24, 0.65, -1.0, 4.0, "v") if m.hero else None)
+    m.turn([(2.3, 2.6), (2.3, 3.1), (2.2, 3.2), (0.2, 3.127), (0, 3.12)], "turned", at=(30.25, 60.74, PLATE), bevel=0.04, marks=1, shade="point")
     for x, turn in ((27.9, 12), (-12.5, 40)):
         m.mesh(label(disc2d(1.62), (x, 6.6, PLATE), lift=0.02), "black", shade="point")
         cross_head(m, (x, 6.6, PLATE), "z", 1.42, turn, height=0.9)
@@ -684,7 +704,7 @@ def front_controls(m):
     base = sg.Point(x, y).buffer(4.85, 24)
     arm = base.union(sg.Polygon([(-37.03, 22.4), (-36.75, 31.4), (-30.55, 31.4), (-30.6, 26.0), (-30.6, 22.4)])).buffer(1.6, 6).buffer(-1.6, 6)
     m.mesh(place(slab(base.buffer(-0.1), 1.0, edge=0.1), at=(0, 0, foot)), "turned")
-    m.mesh(place(slab(arm, 1.5, edge=0.2), at=(0, 0, foot + 0.9)), "turned")
+    m.mesh(place(slab(arm.difference(sg.Point(x, y).buffer(4.3, 18)), 1.5, edge=0.08 if m.hero else 0.2), at=(0, 0, foot + 0.9)), "turned", shade="point")
 
     def across(t, y):
         """x on the grip, from its left edge (0) to its right one (1). It narrows toward the top."""
@@ -698,14 +718,16 @@ def front_controls(m):
     for t0, t1 in ((0.0, 0.25), (0.385, 0.48), (0.605, 0.69), (0.815, 0.885), (0.965, 1.0)):
         strip = sg.Polygon([(across(t0, 31.0), 31.0), (across(t0, 42.25), 42.25), (across(t1, 42.25), 42.25), (across(t1, 31.0), 31.0)]).intersection(grip)
         m.mesh(place(slab(strip.buffer(0.09, 2, join_style=2).intersection(grip), 0.85, edge=0.17 if t1 - t0 < 0.2 else 0.25, steps=2), at=(0, 0, foot + 2.2)), "turned", shade="point", seen="hero")
-    m.turn([(3.55, 2.3), (3.55, 3.2), (0, 3.3)], "turned", at=(x, y, foot), bevel=0.14)
-    for dx, dy in ((-1.6, -1.25), (1.8, 1.15)):
-        m.mesh(label(disc2d(0.3, segments=8), (x + dx, y + dy, foot + 3.27)), "void", shade="point")
+    m.turn([(4.32, 2.36), (3.76, 1.95)], "turned", at=(x, y, foot), bevel=0, marks=0, shade="point", segments=72)
+    m.turn([(3.78, 1.9), (3.78, 3.08), (3.66, 3.2)], "bright", at=(x, y, foot), bevel=0, marks=0.5, shade="point", segments=72)
+    m.turn([(3.66, 3.2), (0.2, 3.238), (0, 3.24)], "turned", at=(x, y, foot), bevel=0, marks=1, shade="point", segments=72)
+    for dx, dy in ((-1.6, -1.45), (1.8, 0.95)):
+        m.mesh(label(disc2d(0.36, segments=12), (x + dx, y + dy, foot + 3.27)), "void", shade="point")
 
     # Knob that locks the mirror up: a disc with a thin bar across it, on the side of the mirror box
     at = np.array([-23.4, 48.0, 22.2])
     frame = np.array([[0.0, 0, -1], [0, 1, 0], [1, 0, 0]])  # drawn as seen from the end of the camera
-    m.turn([(4.75, -0.3), (4.75, 1.75), (4.5, 1.95)], "bright", at=tuple(at), axis="-x", bevel=0.1, marks=0.3)
+    m.turn([(4.75, -0.3), (4.75, 1.75), (4.5, 1.95)], "bright", at=tuple(at), axis="-x", bevel=0.1, marks=0.1)
     m.turn([(4.4, 1.85), (4.4, 2.1)], "void", at=tuple(at), axis="-x", bevel=0)
     m.turn([(4.65, 2.02), (4.65, 2.35), (4.5, 2.45), (0, 2.45)], "turned", at=tuple(at), axis="-x", bevel=0.05)
     bar = sg.Polygon([(-1.85, -3.8), (-0.55, -4.85), (0.55, -4.85), (1.85, -3.8), (1.85, 3.8), (0.55, 4.85), (-0.55, 4.85), (-1.85, 3.8)])
@@ -721,8 +743,8 @@ def front_controls(m):
     carrier = soft(carrier, [e for e in carrier.edges() if e.center().X < -21.9 or e.center().Y < 1.4], 0.8)
     m.add(carrier, "cast")
     m.turn([(3.7, -0.4), (3.7, 2.1), (3.5, 2.3), (2.7, 2.3)], "plastic", at=(-21.9, 6.1, 21.7), axis="-x", bevel=0.12)
-    m.turn([(2.85, 1.2), (2.85, 11.2)], "bright", at=(-21.9, 6.1, 21.7), axis="-x", bevel=0, marks=0, shade="point", segments=72 if m.hero else None)
-    m.turn([(2.85, 11.2), (2.6, 11.45), (0, 11.45)], "bright", at=(-21.9, 6.1, 21.7), axis="-x", bevel=0, marks=0, shade="point", segments=72 if m.hero else None)
+    m.turn([(2.76, 1.2), (2.92, 11.2), (2.72, 11.42)], "bright", at=(-21.9, 6.1, 21.7), axis="-x", bevel=0, marks=0.5, shade="point", segments=72)
+    m.turn([(2.72, 11.42), (0, 11.42)], "turned", at=(-21.9, 6.1, 21.7), axis="-x", bevel=0, marks=0, shade="point", segments=72)
 
     # Two sockets for flash leads: cups with a broad bevel on the rim, square to the side of the box
     def square_to(y):
@@ -731,12 +753,12 @@ def front_controls(m):
         up = np.array([slope, 1.0, 0]) / math.hypot(slope, 1)
         return CENTRE + half_width(y), np.column_stack([[0, 0, -1.0], up, np.cross([0, 0, -1.0], up)])
 
-    cup = lathe([(3.45, -1.5), (3.45, 1.55), (2.95, 2.3), (2.75, 2.32), (2.6, 2.1), (2.55, 0.2)], bevel=0.05, segments=48 if m.hero else 12)
-    for y in (38.1, 28.9):
+    for y, r in ((37.85, 3.13), (28.8, 2.96)):
+        cup = lathe([(r, -1.5), (r, 1.55), (r - 0.5, 2.3), (r - 0.7, 2.32), (r - 0.85, 2.1), (r - 0.9, 0.2)], bevel=0.05, segments=48 if m.hero else 12)
         side, turned = square_to(y)
         at = np.array([side - 0.1, y, 22.4])
         m.mesh(place(cup, at=at, matrix=turned), "bright", shade="point")
-        m.mesh(place(lathe([(2.65, 0.25), (0.95, 0.25), (0.95, 0.9), (0.8, 1.0), (0, 1.0)], bevel=0.04, segments=32 if m.hero else 8), at=at, matrix=turned), "plastic", shade="point")
+        m.mesh(place(lathe([(r - 0.8, 0.25), (0.95, 0.25), (0.95, 0.9), (0.8, 1.0), (0, 1.0)], bevel=0.04, segments=32 if m.hero else 8), at=at, matrix=turned), "plastic", shade="point")
         m.mesh(place(flat(disc2d(0.35, segments=8)), at=at + turned[:, 2] * 1.03, matrix=turned), "void", shade="point")
     # Their names on the edge of the chrome front
     for y, text, zone, high in ((40.35, "F", "inkgrey", 2.8), (37.0, "P", "inkgrey", 2.8), (29.0, "X", "inkred", 3.3)):
@@ -816,30 +838,35 @@ def wind_side(m):
     # Lever: a plate around the hub, whose arm runs behind the speed dial to a black tip
     x, z = -46.45, 4.5
     m.turn([(7.6, 0), (7.6, 1.0)], "void", at=(x, TOP, z), axis="y", bevel=0)
-    arm = sg.Polygon([(-38.2, 4.6), (-38.35, 1.6), (-37.4, -1.4), (-35.4, -4.2), (-32.5, -7.0), (-29.0, -9.2), (-25.0, -11.0), (-26.0, -17.5), (-32.0, -16.9), (-36.8, -13.6), (-42.1, -9.0), (-47.3, -4.4), (-51.0, -2.3), (x, z)])
-    plate = sg.Point(x, z).buffer(8.3, 40).union(arm.buffer(-0.5).buffer(0.5, 5))
+    front = bowed([(-38.2, 4.6), (-38.35, 1.6), (-37.4, -1.4), (-35.4, -4.2), (-32.5, -7.0), (-29.0, -9.2), (-25.0, -11.0)])
+    back = bowed([(-26.0, -17.5), (-32.0, -16.9), (-36.8, -13.6), (-42.1, -9.0), (-47.3, -4.4), (-51.0, -2.3)])
+    plate = sg.Point(x, z).buffer(8.3, 40).union(sg.Polygon([*front, *back, (x, z)]))
     m.mesh(place(slab(plate, 2.0, edge=0.2, steps=2), at=(0, TOP + 0.75, 0), matrix=UP), "turned")
+    v, _, f = flat(plate, print=False)
+    m.mesh(_outward(np.column_stack([v[:, 0], np.full(len(v), TOP + 0.75), v[:, 1]]), np.tile([0.0, -1.0, 0.0], (len(v), 1)), f), "turned", shade="point", seen="hero")
     tip = sg.Polygon([(-29.0, -10.4), (-30.9, -12.2), (-32.3, -16.2), (-32.55, -17.9), (-31.7, -18.8), (-26.0, -20.9), (-19.9, -23.0), (-17.9, -23.2), (-16.4, -22.3), (-15.75, -20.6), (-16.3, -19.0), (-18.6, -15.9), (-20.8, -13.4), (-23.0, -11.6)])
     tip = tip.buffer(-0.8).buffer(1.3, 6).buffer(-0.5, 6)
     solid = plan(tip, 75.9, 81.25)
     m.add(soft(solid, edges_at(solid, 81.25), 0.6), "plastic")
 
     # Hub with the release in its middle: one polished cone that leans in toward the flat top and has a narrow bevel
-    # along its lower edge, then a polished dish, and the button standing out of it
+    # along its lower edge, then a polished dish that falls to the button standing in it
     at = (x, TOP, z)
     m.turn([(7.55, 2.4), (7.55, 2.9)], "void", at=at, axis="y", bevel=0)
-    m.turn([(7.6, 2.87), (7.92, 2.87), (8.2, 3.95)], "bright", at=at, axis="y", bevel=0.03, marks=0, shade="point")
-    m.turn([(8.2, 3.95), (7.66, 6.27), (7.62, 6.3)], "bright", at=at, axis="y", bevel=0, marks=0, shade="point")
-    m.turn([(7.62, 6.3), (5.92, 6.3), (5.86, 6.0)], "turned", at=at, axis="y", bevel=0.05)
-    m.turn([(5.9, 6.0), (5.8, 6.02), (5.1, 5.45), (4.4, 5.05), (3.7, 4.85)], "bright", at=at, axis="y", bevel=0.1, marks=0.15)
-    m.turn([(3.8, 4.8), (3.2, 4.8)], "void", at=at, axis="y", bevel=0)
-    m.turn([(3.35, 4.6), (3.35, 7.15), (3.12, 7.35), (1.95, 7.35), (1.66, 7.05), (1.6, 5.4)], "turned", at=at, axis="y", bevel=0.1)
+    crisp = dict(at=at, axis="y", bevel=0, shade="point", segments=72)
+    m.turn([(7.6, 2.87), (7.92, 2.87), (8.2, 3.95)], "bright", marks=0.5, **crisp)
+    m.turn([(8.2, 3.95), (7.64, 6.3)], "bright", marks=0, **crisp)
+    m.turn([(7.64, 6.3), (6.42, 6.3)], "turned", **crisp)
+    m.turn([(6.42, 6.3), (6.4, 5.75)], "bright", marks=0.5, **crisp)
+    m.turn([(6.4, 5.75), (3.5, 4.4)], "bright", at=at, axis="y", bevel=0, marks=0.15, segments=72)
+    m.turn([(3.8, 4.1), (3.2, 4.1)], "void", at=at, axis="y", bevel=0)
+    m.turn([(3.35, 4.0), (3.35, 7.15), (3.12, 7.35), (1.95, 7.35), (1.66, 7.05), (1.6, 5.4)], "turned", at=at, axis="y", bevel=0.1)
     if m.hero:
         thread = [(1.7, 7.0)]
         for i in range(5):
             thread += [(1.42, 6.75 - 0.36 * i), (1.66, 6.57 - 0.36 * i)]
-        m.turn([*thread, (1.5, 4.7), (0, 4.7)], "turned", at=at, axis="y", bevel=0, shade="point", segments=36)
-    m.turn([(1.62, 5.4), (0, 5.4)], "void", at=at, axis="y", bevel=0, seen="shelf")
+        m.turn([*thread, (1.5, 4.9)], "turned", at=at, axis="y", bevel=0, shade="point", segments=36)
+    m.turn([(1.62, 4.95 if m.hero else 5.4), (0, 4.95 if m.hero else 5.4)], "void", at=at, axis="y", bevel=0)
 
     # Frame counter under its window, read from above with the front of the camera at the top
     cx, cz = -61.95, 4.15
@@ -870,7 +897,7 @@ def speeds(m):
     """Shutter speeds and film speed. The figures read from the rim inwards."""
     x, z, face = -22.48, 0.41, 84.75
     at = (x, 0, z)
-    m.turn([(11.2, TOP - 0.05), (11.2, TOP + 0.35), (10.6, TOP + 0.75), (9.2, TOP + 0.75)], "bright", at=at, axis="y", bevel=0.08)
+    m.turn([(11.2, TOP - 0.05), (11.2, TOP + 0.4), (9.75, TOP + 0.95), (9.2, TOP + 0.95)], "bright", at=at, axis="y", bevel=0.04, marks=0, shade="point", segments=72)
     m.turn([(9.3, TOP + 0.6), (9.3, 79.0), (8.9, 79.1), (8.9, 79.6)], "turned", at=at, axis="y", bevel=0.05)
     m.turn([(8.8, 79.35), (9.95, 79.35), (9.95, 84.2)], "turned", at=at, axis="y", bevel=0.05)
     m.turn([(9.9, 84.1), (10.35, 84.15), (10.35, 84.45), (9.95, 84.95), (9.6, 84.95), (9.55, 84.6)], "sheet", at=at, axis="y", bevel=0.06, shade="point")
@@ -920,11 +947,11 @@ def speeds(m):
 def rewind_side(m):
     x, z = 54.6, -0.7
     at = (x, 0, z)
-    m.turn([(11.15, TOP - 0.05), (11.15, TOP + 0.3), (10.9, TOP + 0.55), (9.0, TOP + 0.55)], "bright", at=at, axis="y", bevel=0.08)
-    m.turn([(9.25, TOP + 0.5), (9.25, 79.6)], "turned", at=at, axis="y", bevel=0)
+    m.turn([(11.15, TOP - 0.05), (11.15, TOP + 0.45), (9.7, TOP + 0.95), (9.0, TOP + 0.95)], "bright", at=at, axis="y", bevel=0.04, marks=0, shade="point", segments=72)
+    m.turn([(9.25, TOP + 0.5), (9.25, 79.6)], "neck", at=at, axis="y", bevel=0, marks=0)
     groove = 0.45
-    m.turn([(9.1, 79.5), (10.0, 79.55), (10.1, 79.7), (10.1, 80.45), (10.1 - groove, 80.5), (10.1 - groove, 80.72), (10.1, 80.77), (10.1, 81.72), (10.1 - groove, 81.77), (10.1 - groove, 82.0), (10.1, 82.05), (10.1, 82.75), (9.1, 83.45), (0, 83.45)], "turned", at=at, axis="y", bevel=0.06, shade="point")
-    # The crank lies flush in the top between two lines, which run over the edge on one side. A gap at its other end lets a finger under it
+    m.turn([(9.1, 79.5), (10.0, 79.55), (10.1, 79.7), (10.1, 80.45), (10.1 - groove, 80.5), (10.1 - groove, 80.72), (10.1, 80.77), (10.1, 81.72), (10.1 - groove, 81.77), (10.1 - groove, 82.0), (10.1, 82.05), (10.1, 82.75), (9.1, 83.45)], "bright", at=at, axis="y", bevel=0.06, shade="point", marks=0.5, segments=72)
+    # The crank lies flush in the top between two slits, which run over the edge on one side. A gap at its other end lets a finger under it
     angle, half, shift = math.radians(10.2), 3.19, 0.4
     c, s = math.cos(angle), math.sin(angle)
 
@@ -941,14 +968,20 @@ def rewind_side(m):
         k = np.arange(0, len(q) - 2, 2)
         m.mesh(_outward(v, n, np.concatenate([np.stack([k, k + 1, k + 3], 1), np.stack([k, k + 3, k + 2], 1)])), zone, shade="point")
 
+    top, wide, bevel = disc2d(9.16, segments=18), 0.13, 0.06
     for w in (shift - half, shift + half):
         edge = math.sqrt(10.1**2 - w * w)
         start = math.sqrt(9.1**2 - w * w)
-        on([(u, w + d) for u in (-edge, -(edge + start) / 2, -start, 0.0, 8.4) for d in (-0.1, 0.1)], "black")
+        on([(u, w + d) for u in (-edge, -(edge + start) / 2, -start, 0.15 - start if m.hero else 8.4) for d in (-wide, wide)], "black")
+        top = top.difference(sg.Polygon([(w * s - u * c, -u * s - w * c) for u, w in ((0.1 - start, w - wide + bevel), (8.4, w - wide + bevel), (8.4, w + wide - bevel), (0.1 - start, w + wide - bevel))]))
+    if m.hero:
+        m.mesh(place(slab(top, 0.35, edge=bevel, steps=1), at=(x, 83.1, z), axis="y"), "turned", shade="point")
+    m.turn([(9.3, 83.1), (0, 83.1)] if m.hero else [(9.1, 83.45), (0, 83.45)], "black" if m.hero else "turned", at=at, axis="y", bevel=0, shade="point", segments=72)
     count = 10 if m.hero else 3
     for i in range(count):
         w0, w1 = (shift - half + 2 * half * (i + k) / count for k in (0, 1))
-        on([(u, w) for u in (8.4, 8.75, 9.1, 9.45) for w in (w0, w1)], "shade", 0.05)
+        on([(u, w) for u in (8.4, 8.75, 9.0) for w in (w0, w1)], "black", 0.05)
+        on([(u, w) for u in (9.0, 9.1, 9.45) for w in (w0, w1)], "shade", 0.05)
     on([(u, w) for w in (shift - half, shift + half) for u in (8.33, 8.47)], "void", 0.06)
     # Maker's name, read from the back of the camera
     for text, x0, x1, dz in (("MINOLTA", 41.6, 28.7, -4.97), ("CAMERA", 41.3, 28.7, -7.8), ("CO.,LTD.", 41.6, 30.1, -10.7)):
@@ -1153,13 +1186,15 @@ def lens(m):
     on(around(cut("m", 2.2, 0.3, width=0.9), 29.44, 16.55, at_angle=90 - 19.65))
     outline = grip_outline() if m.hero else sg.Point(0, 0).buffer(31.0, 12)
     m.mesh(place(slab(outline.difference(sg.Point(0, 0).buffer(26.5, 24)), 7.5, edge=0.45, steps=2), at=(AX, AY, f + 21.9)), "barrel", shade="point")
+    rear = shapely.affinity.scale(outline, -1, 1, origin=(0, 0)).difference(sg.Point(0, 0).buffer(29.3, 24))
+    m.mesh(place(flat(rear, print=False), at=(AX, AY, f + 21.9), axis="-z"), "barrel", shade="point")
     turn([(30.0, 29.2), (30.9, 29.2), (30.6, 29.6), (29.1, 30.95), (28.9, 31.1)], bevel=0.12)
-    turn([(29.0, 31.02), (29.0, 31.4), (28.75, 31.6), (28.0, 31.62)], "rim", bevel=0.08, shade="point")
+    turn([(29.0, 31.02), (29.0, 31.4), (28.75, 31.6), (28.0, 31.62)], "rim", bevel=0.08, marks=0.1, shade="point")
     # Fixed front ring
     turn([(28.6, 31.4), (27.75, 31.65), (27.75, 32.35), (27.3, 32.8), (26.6, 32.85)], bevel=0.08)
     turn([(26.7, 32.6), (26.7, 33.1), (27.25, 33.5), (27.25, 36.9)], bevel=0.08)
-    turn([(27.25, 36.85), (26.75, 37.28), (26.45, 37.28), (26.4, 37.0)], "rim", bevel=0.05, shade="point")
-    thread = []
+    turn([(27.25, 36.85), (26.75, 37.28), (26.45, 37.28), (26.4, 37.0)], "rim", bevel=0.05, marks=0.1, shade="point")
+    thread = [(26.42, 37.05)]
     for i in range(5):
         thread += [(26.4, 36.9 - i * 0.46), (26.0, 36.67 - i * 0.46)]
     turn([*(thread if m.hero else thread[:1]), (26.0, 34.5), (25.9, 33.2), (25.1, 33.2)], "inner", bevel=0.03, marks=0.3, segments=72 if m.hero else 24)
@@ -1171,7 +1206,7 @@ def lens(m):
         r, h = r - 0.5, h - 0.65
     turn([*funnel, (18.95, 29.2), (18.1, 28.15), (17.7, 28.05)], "inner", bevel=0.03, marks=0.4, segments=72 if m.hero else 24)
     # The glass reaches on under its ring, so that the discs inside it are as wide as in the photos
-    m.lens(Glass(at=(AX, AY, f + 25.63), radius=25.0, bulge=4.82, depth=14, iris=18.5, blades=6, coats=("#93a293", "#e4e6bc", "#94979b"), strength=1.3))
+    m.lens(Glass(at=(AX, AY, f + 25.63), radius=25.0, bulge=4.82, depth=14, iris=18.5, blades=6, coats=("#8fa099", "#dee3c4", "#9095a2"), strength=1.3))
 
     # Name ring
     s, h = 0.32, 2.05

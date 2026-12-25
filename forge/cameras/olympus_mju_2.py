@@ -16,15 +16,15 @@ SHELL = "plastic-smooth~0.55#08080a"
 SKIN = ["front", "cover", "top", "door", "end", "panel", "hinge", "under"]
 
 ZONES = {
-    "front": GLOSS_BLACK,
-    "cover": GLOSS_BLACK,
+    "front": "gloss-black~0.4#0b0d0f",
+    "cover": "gloss-black~0.35#0b0d0f",
     "top": "plastic-smooth~0.46#0c0f14",
     "door": "plastic-smooth~0.45#0c1011",
-    "end": "plastic-smooth~0.55#202125",
-    "panel": GLOSS_BLACK,
+    "end": "plastic-smooth~0.55#404142",
+    "panel": "gloss-black~0.45#0b0e0e",
     "hinge": SHELL,
-    "under": "plastic-smooth~0.60#2e3031",
-    "gloss": "gloss-black~0.6",
+    "under": "plastic-smooth~0.60#252929",
+    "gloss": "gloss-black~0.45#0e1012",
     "seam": "void",
     "dark": "matte-black~0.75#0b0c10",
     "hollow": "void",
@@ -33,11 +33,12 @@ ZONES = {
     "flash": "flash#c6c8ca",
     "shade": "plastic-grey#5c5e63",
     "rib": "plastic-grey#aeb0b4",
-    "red": "lamp-red#a01f2c",
-    "spot": "plastic-grey#3c3d42",
-    "bead": "plastic-grey#2c2d32",
+    "red": "lamp-red#6d1420",
+    "glow": "lamp-red#b8222e",
+    "spot": "gloss-black~0.6#1c1d20",
+    "bead": "gloss-black#1a1b1e",
     "white": "enamel-white#e6e6ea",
-    "barrel": "plastic",
+    "barrel": "plastic~0.45#0b0f0f",
     "funnel": "lens-black~0.45#050506",
     "lcd": "lcd",
     "eye": "window-eye#606067",
@@ -604,6 +605,11 @@ def recess(m):
     """The panel behind the sliding cover, with a round hole for the lens."""
     level = PANEL.soft(0.5)
     sheet = sg.box(-27.5, 2.6, 27.5, 56.4).difference(disc2d(HOLE, AXIS, segments=96 if m.hero else 32))
+    if m.hero:
+        # The pane sits in a groove
+        sheet = sheet.difference(PANE.buffer(0.34))
+    # Below, the front beside it is less deep than this panel
+    sheet = sheet.difference(sg.box(15.5, 0, 30, 8.5))
 
     def rows(x):
         bend = float(PANEL.upper(x)[0])
@@ -619,8 +625,9 @@ def recess(m):
     over, low = [], []
     for x in xs:
         z = lambda y: float(PANEL.z(x, y))
+        foot = min(x, 15.5)
         over.append((((x, 56.4, z(56.4)), (x, 58.75, z(58.75)), (x, 58.75, z(58.75) - 2.4)), (1.2,)))
-        low.append((((x, 2.6, z(2.6)), (x, BASE, z(BASE)), (x, BASE, 7.5)), (1.4,)))
+        low.append((((foot, 2.6, float(PANEL.z(foot, 2.6))), (foot, BASE, float(PANEL.z(foot, BASE))), (foot, BASE, 7.5)), (1.4,)))
     for rows, sign in ((over, 1), (low, -1)):
         p, n = band(rows, few(m, 4, 2))
         m.mesh(net(p, sign * n), "panel")
@@ -641,7 +648,7 @@ LAMP, BEAD = (-15.45, 48.6), (1.05, 41.95)
 def windows(m):
     level = lambda x, y: GLOSS(x, y) + 0.12
     fine = 1.5 if m.hero else 6.0
-    m.mesh(drape(PANE.buffer(0.32).difference(PANE.buffer(-0.3)), GLOSS, 0.03, fine, print=False), "seam", shade="point")
+    m.mesh(drape(PANE.buffer(0.8 if m.hero else 0.32).difference(PANE.buffer(-0.3)), GLOSS, -0.4 if m.hero else 0.03, fine, print=False), "seam", shade="point")
 
     def rows(x):
         bend = float(PANEL.upper(x)[0])
@@ -653,33 +660,38 @@ def windows(m):
     if m.hero:
         # The edge of the pane catches the light
         m.mesh(drape(PANE.difference(PANE.buffer(-0.13)), level, 0.02, print=False), "grey", shade="point", seen="hero")
+        m.mesh(drape(PANE.buffer(0.42).difference(PANE.buffer(0.34)), PANEL.soft(0.5), 0.02, print=False), "grey", shade="point", seen="hero")
 
     # Flash: a clear cover with fine ribs over a bright trough
     lay = lambda shape, lift, zone, **o: m.mesh(drape(shape, level, lift, fine, print=False), zone, shade="point", **o)
-    lay(FLASH, 0.0, "dark")
     lay(FLASH.difference(FLASH.buffer(-0.2)), 0.05, "clear")
-    bright = FLASH.buffer(-0.26, 6)
+    bright = FLASH.buffer(-0.1, 6)
     v, _, f = flat(bright, print=False)
-    v, f = _divide(v, f, 0.8 if m.hero else 3.0)
-    # A trough: its upper half is seen greyer, its lower half throws the light forward
-    t = np.clip((v[:, 1] - 53.4) / 2.0, -1, 1)
-    n = unit(np.column_stack([np.zeros(len(v)), 0.35 - 0.5 * t, np.ones(len(v))]))
-    m.mesh(_outward(np.column_stack([v[:, 0], v[:, 1], level(v[:, 0], v[:, 1]) + 0.03]), n, f), "flash", shade="point")
+    v, f = _divide(v, f, 0.4 if m.hero else 1.5)
+    # A trough behind ribbed plastic: curved from top to bottom, and closed by a slanted wall at either end
+    ease = lambda t: np.clip(t, 0, 1) * (2 - np.clip(t, 0, 1))
+
+    def trough(x, y):
+        deep = 1 - np.clip((y - 53.35) / 2.6, -1, 1) ** 2
+        return level(x, y) - 0.04 - 1.7 * deep * ease((x + 17.6 + 0.2 * (55.9 - y)) / 2.2) * ease((0.35 + 0.25 * (55.9 - y) - x) / 1.6)
+
+    x, y = v[:, 0], v[:, 1]
+    dx, dy = (trough(x + 0.05, y) - trough(x - 0.05, y)) / 0.1, (trough(x, y + 0.05) - trough(x, y - 0.05)) / 0.1
+    m.mesh(_outward(np.column_stack([x, y, trough(x, y)]), unit(np.column_stack([-dx, -dy, np.ones(len(v))])), f), "flash", shade="point")
     if m.hero:
-        # Two bright bands, the lower lip, the tube, and the ends of the reflector, which stand steeper
-        body = bright.intersection(sg.Polygon([(-14.9, 56), (0.0, 56), (0.9, 50), (-15.3, 50)]))
-        for y0, y1, where, zone in ((52.35, 53.2, body, "white"), (53.75, 54.9, body, "clear"), (51.35, 52.0, body, "clear"), (50.95, 51.3, bright, "shade"), (53.4, 53.6, body, "rib")):
-            lay(sg.box(-20, y0, 3, y1).intersection(where), 0.045, zone, seen="hero")
-        lay(sg.Polygon([(-16.1, 55.5), (-15.2, 55.5), (-15.7, 51.4), (-16.8, 51.4)]).intersection(bright), 0.045, "rib", seen="hero")
-        lay(sg.Polygon([(-0.55, 55.4), (-0.2, 55.4), (0.75, 51.4), (0.35, 51.4)]).intersection(bright), 0.05, "shade", seen="hero")
+        # The tube across the middle and the holder at its end
+        m.turn([(0, -0.3), (0.42, -0.3), (0.42, 14.2), (0, 14.2)], "clear", at=(-15.2, 53.5, float(level(-8, 53.5)) - 0.95), axis="x", bevel=0, marks=0, segments=14, shade="point", seen="hero")
+        lay(sg.Polygon([(-15.9, 54.1), (-15.1, 54.0), (-15.1, 53.0), (-16.0, 52.9)]), -0.3, "shade", seen="hero")
         # The ribs of the cover
-        thin = [sg.box(x - 0.022, 51.3, x + 0.022, 55.42) for x in np.arange(-16.0, 0.3, 0.5)]
-        lay(shapely.unary_union(thin).intersection(bright), 0.07, "rib", seen="hero")
+        thin = [sg.box(x - 0.035, 51.2, x + 0.035, 55.5) for x in np.arange(-16.4, 0.5, 0.5)]
+        lay(shapely.unary_union(thin).intersection(bright), 0.03, "rib", seen="hero")
 
     # The lamp against red eyes, and the two eyes of the autofocus
     lay(disc2d(1.05, LAMP, segments=40 if m.hero else 16), 0.04, "red")
     if m.hero:
-        lay(disc2d(0.5, (LAMP[0] + 0.4, LAMP[1]), segments=24), 0.06, "inkred", seen="hero")
+        # A red cap over a small bulb, brighter towards the middle
+        lay(disc2d(0.82, (LAMP[0] + 0.08, LAMP[1]), segments=32), 0.05, "glow", seen="hero")
+        lay(disc2d(0.42, (LAMP[0] + 0.22, LAMP[1] + 0.12), segments=24), 0.06, "inkred", seen="hero")
     lay(SPOT, 0.03, "spot")
     z = float(level(*BEAD))
     dome = [(1.78, 0.0), (1.74, 0.1), (1.6, 0.22), (1.3, 0.36), (0.9, 0.47), (0.45, 0.53), (0, 0.55)]
@@ -710,7 +722,7 @@ def lens(m):
         return
     at = lambda angle: {"at_angle": angle}
     words = fit(lettering("OLYMPUS LENS 35mm 1:2.8", 1.35, "Archivo", wght=500, wdth=112, spacing=0.22), -12.9, 12.9, 0.05, 1.47)
-    first = words.intersection(sg.box(-20, -1, -4.62, 3))
+    first = words.intersection(sg.box(-20, -1, -3.4, 3))
     middle = (168 + 10) / 2
     for shape, zone in ((first, "inkmakerlens"), (words.difference(first), "inklens")):
         m.mesh(place(ring_text(shape, 9.3, 0.0, **at(middle)), at=(*AXIS[:2], AXIS[2] - 0.1)), zone, shade="point")
@@ -1110,7 +1122,7 @@ PLATE = sg.Polygon(
 def underneath(m):
     m.mesh(on_base(PLATE, 0.0, print=False), "under")
     # Whatever is open at its rim is dark inside
-    m.mesh(on_base(sg.Polygon([(-50.9, 9.0), (-46.5, 12.6), (-15, 11.6), (14, 10.5), (44, 0.5), (46.8, -7.6), (40, -10.2), (-46, -12.2), (-51.6, -9.6)]), -0.75, print=False), "dark", shade="point")
+    m.mesh(on_base(sg.Polygon([(-50.9, 9.0), (-46.5, 12.0), (-17, 12.0), (-15.5, 9.9), (13.0, 9.1), (13.6, 7.5), (16, 7.1), (22, 6.3), (28, 5.6), (34, 4.5), (40, 3.1), (44, 0.1), (46.5, -7.6), (40, -10.2), (-46, -12.2), (-51.4, -9.6)]), -0.75, print=False), "dark", shade="point")
     lay = lambda shape, zone, lift=0.03, **o: m.mesh(on_base(shape, lift, print=False), zone, shade="point", **o)
     lay(line2d([(47.0, -7.6), (47.0, -5.5), (46.7, -3.0), (46.0, -1.7), (44.8, -0.4), (42.6, 1.3), (40, 2.8), (34.5, 4.2), (28.3, 5.25), (22, 5.9), (16, 6.5), (6, 7.1), (-11, 8.2), (-28.6, 8.7), (-45.4, 9.0)], 0.16), "seam")
     # Tripod socket

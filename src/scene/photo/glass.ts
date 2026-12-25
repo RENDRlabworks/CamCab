@@ -10,6 +10,12 @@ export const GLASS_GLSL = /* glsl */ `
 uniform vec4 uGlassA[4]; // position, radius
 uniform vec4 uGlassB[4]; // bulge, depth, iris, blades (negative when the axis is +y, and half a blade more for straight ones)
 uniform vec4 uCoats[12]; // colour, strength
+uniform float uWide[4]; // how much of the barrel the iris fills, 1 for most lenses
+
+// Blades mirror what lies in front of the lens, as far as its barrel does not hide it
+float outAgain(vec2 q, vec3 r, float depth) {
+  return smoothstep(1.1, 0.75, length(q + r.xy / max(r.z, 0.2) * depth));
+}
 
 vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
   vec4 a = uGlassA[which];
@@ -49,10 +55,14 @@ vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
   vec3 seen = vec3(1.0);
   bool stopped = false;
   float down = max(-d.z, 0.05);
+  // Blades right behind the front glass: they show more of their steel, and less glass lies in front of them
+  bool filled = uWide[which] > 1.0;
+  float steel = filled ? 3.6 : 1.0;
   for (int i = 0; i < 6; i++) {
     bool atIris = i == 3;
     int k = i > 3 ? i - 1 : i;
     vec4 e = atIris ? vec4(irisAt, 0.0, 0.7, 0.0) : stack[k];
+    if (i > 1) e.z *= uWide[which];
     float z = -e.x * depth;
     float t = (p.z - z) / down;
     vec2 q = p.xy + d.xy * t;
@@ -97,6 +107,7 @@ vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
           vec3 nb = normalize(vec3(cos(dir), sin(dir), 0.0) * 0.05 + vec3(0.0, 0.0, 1.0));
           vec3 rb = reflect(d, nb);
           vec3 sheen = radiance(toModel * normalize(vec3(rb.xy * 1.45, max(rb.z, 0.05))), 0.5);
+          sheen *= steel * outAgain(q, vec3(d.xy, -d.z), irisAt * depth);
           through += seen * (sheen * 0.025 + irradiance(toModel * vec3(0.0, 0.0, 1.0)) * 0.018) * shade * mix(0.3, 1.0, line);
           stopped = true;
           break;
@@ -116,7 +127,7 @@ vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
         float dir = ang + 1.2;
         vec3 nb = normalize(vec3(cos(dir), sin(dir), 0.0) * (0.16 + 0.08 * own) + vec3(0.0, 0.0, 1.0));
         vec3 rb = reflect(d, nb);
-        vec3 sheen = radiance(toModel * normalize(vec3(rb.xy * 1.45, max(rb.z, 0.05))), 0.42);
+        vec3 sheen = radiance(toModel * normalize(vec3(rb.xy * 1.45, max(rb.z, 0.05))), 0.42) * steel * outAgain(q, vec3(d.xy, -d.z), irisAt * depth);
         vec3 flatOn = irradiance(toModel * vec3(0.0, 0.0, 1.0));
         float line = smoothstep(0.0, 0.05, blade) * (1.0 - 0.55 * smoothstep(0.93, 1.0, blade));
         float lip = smoothstep(0.02, 0.0, rr - edge);
@@ -147,6 +158,7 @@ vec3 lookInside(int which, vec3 nModel, vec3 nWorld, vec3 toEye) {
 #ifdef HERO
     if (uGlow > 0.001) ghost += textureLod(uGel, leave, 0.6).rgb * uGlow * (c.rgb * 0.02 + 0.5 * white);
 #endif
+    if (filled) ghost *= 0.4 * outAgain(q, back, e.x * depth);
     through += seen * ghost * smoothstep(e.z, e.z * 0.985, rr);
     seen *= max(0.95 - white, 0.0);
   }

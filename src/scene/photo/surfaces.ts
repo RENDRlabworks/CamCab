@@ -28,7 +28,7 @@ export interface Surface {
 }
 
 /** Layers of the pattern texture. */
-export const GRAINS = ["shark", "pebble", "hide", "fine", "dimple", "cast", "satin", "bark", "crease", "lump", "bead", "weave", "cord", "used"] as const;
+export const GRAINS = ["shark", "pebble", "hide", "fine", "dimple", "cast", "satin", "bark", "crease", "lump", "bead", "weave", "cord", "used", "crumple"] as const;
 export type Grain = (typeof GRAINS)[number];
 
 export const SURFACES = {
@@ -78,7 +78,7 @@ export const SURFACES = {
   vulcanite: { colour: "#101215", rough: 0.34, grain: "shark", tile: 34, bump: 0.95 },
   /** Swollen pebbles, as on the twin lens reflexes. */
   pebbled: { colour: "#121316", rough: 0.38, grain: "pebble", tile: 36, bump: 1 },
-  /** Coarse hide with deep folds, as on the Mamiya C330 and the Minolta CLE. */
+  /** Coarse hide with deep folds, as on the Mamiya C330. */
   leather: { colour: "#111214", rough: 0.38, grain: "hide", tile: 21, bump: 1 },
   /** Moulded leatherette, small and even. */
   leatherette: { colour: "#111214", rough: 0.335, grain: "fine", tile: 21, bump: 1 },
@@ -88,13 +88,15 @@ export const SURFACES = {
   bark: { colour: "#121416", rough: 0.34, grain: "bark", tile: 25, bump: 1.1 },
   /** Rough leatherette with upright furrows, as on Pentax. */
   corded: { colour: "#1f2524", rough: 0.34, grain: "cord", tile: 25, bump: 1.1 },
-  /** Flat covering with a net of thin raised veins, as on later Leicas. */
+  /** Soft leather with a net of low veins, as on later Leicas. */
   creased: { colour: "#131417", rough: 0.3, grain: "crease", tile: 27, bump: 1.1 },
+  /** Short crumpled ridges, as on the Minolta CLE. */
+  crumpled: { colour: "#131417", rough: 0.3, grain: "crumple", tile: 27, bump: 1.1 },
   /** Coarse leatherette with leaning lumps, as on the Autocord. */
   lumped: { colour: "#302b30", rough: 0.36, grain: "lump", tile: 18.8, bump: 1 },
   /** Small beads in level rows, as on the Minolta SR-T. */
   beaded: { colour: "#0a0a0e", rough: 0.34, grain: "bead", tile: 36, bump: 1 },
-  /** Cloth pattern with rows of small pyramids, as on the Olympus Trip. */
+  /** Cloth pattern with rows of small pits, as on the Olympus Trip. */
   woven: { colour: "#2f2f33", rough: 0.36, grain: "weave", tile: 22.2, bump: 1.1 },
 
   // Glass

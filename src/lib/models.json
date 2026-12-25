@@ -1,4 +1,19 @@
 {
+  "bessa-r": {
+    "factory": "chrome",
+    "low": [
+      -69.2,
+      -0.3,
+      -20.4
+    ],
+    "high": [
+      69.5,
+      80.4,
+      48.9
+    ],
+    "shelf": "b86c23cd",
+    "hero": "cae0fcfb"
+  },
   "canon-ae1": {
     "factory": "chrome",
     "low": [
@@ -11,23 +26,38 @@
       88.4,
       62.5
     ],
-    "shelf": "c7fcd0ec",
-    "hero": "66f7ac72"
+    "shelf": "27d4d3a8",
+    "hero": "5655429a"
+  },
+  "canon-fd-135": {
+    "factory": "black",
+    "low": [
+      -34.4,
+      0.0,
+      -34.4
+    ],
+    "high": [
+      34.4,
+      100.0,
+      34.4
+    ],
+    "shelf": "cfa59c3f",
+    "hero": "1b25290b"
   },
   "canonet-ql17": {
     "factory": "chrome",
     "low": [
       -67.6,
-      -1.0,
-      -20.3
+      -0.3,
+      -19.6
     ],
     "high": [
       67.6,
       81.6,
-      44.8
+      44.7
     ],
-    "shelf": "c1d51a63",
-    "hero": "afa00dba"
+    "shelf": "07896c02",
+    "hero": "240cadca"
   },
   "contax-t2": {
     "factory": "chrome",
@@ -41,8 +71,23 @@
       65.0,
       27.6
     ],
-    "shelf": "1f65f20f",
-    "hero": "96e294f3"
+    "shelf": "34b8c2ab",
+    "hero": "0c710022"
+  },
+  "helios-44-2": {
+    "factory": "black",
+    "low": [
+      -31.1,
+      0.0,
+      -31.1
+    ],
+    "high": [
+      31.1,
+      58.7,
+      31.1
+    ],
+    "shelf": "8593dc3c",
+    "hero": "37934a12"
   },
   "leica-m3": {
     "factory": "chrome",
@@ -56,8 +101,8 @@
       77.5,
       64.1
     ],
-    "shelf": "1ec0024b",
-    "hero": "2ab873b7"
+    "shelf": "3540a573",
+    "hero": "4189270a"
   },
   "leica-m6": {
     "factory": "black",
@@ -71,14 +116,14 @@
       80.6,
       58.6
     ],
-    "shelf": "5edf4766",
-    "hero": "da6518f2"
+    "shelf": "baa822eb",
+    "hero": "d533997f"
   },
   "mamiya-c330": {
     "factory": "black",
     "low": [
       -61.7,
-      -0.0,
+      0.0,
       -52.7
     ],
     "high": [
@@ -86,8 +131,8 @@
       172.2,
       62.0
     ],
-    "shelf": "b69f90c2",
-    "hero": "c171544b"
+    "shelf": "d2866324",
+    "hero": "69683713"
   },
   "minolta-autocord": {
     "factory": "two-tone",
@@ -99,10 +144,25 @@
     "high": [
       47.6,
       145.7,
-      64.6
+      65.3
     ],
-    "shelf": "513a81e9",
-    "hero": "b9da2848"
+    "shelf": "a3f04903",
+    "hero": "358750af"
+  },
+  "minolta-cle": {
+    "factory": "black",
+    "low": [
+      -66.2,
+      -0.1,
+      -19.4
+    ],
+    "high": [
+      65.0,
+      78.0,
+      45.1
+    ],
+    "shelf": "45f537b9",
+    "hero": "befd35f7"
   },
   "minolta-srt-101": {
     "factory": "chrome",
@@ -116,8 +176,8 @@
       96.3,
       69.2
     ],
-    "shelf": "8d8050f4",
-    "hero": "ab9db5b9"
+    "shelf": "9a223c6c",
+    "hero": "75c50073"
   },
   "nikkor-50-14": {
     "factory": "two-tone",
@@ -128,17 +188,17 @@
     ],
     "high": [
       33.3,
-      54.5,
+      56.2,
       36.6
     ],
-    "shelf": "ed09cb4d",
-    "hero": "87b5e9d5"
+    "shelf": "34ef4b98",
+    "hero": "f8036193"
   },
   "nikon-f": {
     "factory": "black",
     "low": [
       -79.5,
-      -0.0,
+      0.0,
       -22.3
     ],
     "high": [
@@ -146,23 +206,38 @@
       98.1,
       83.0
     ],
-    "shelf": "3aaafe3b",
-    "hero": "f37daefd"
+    "shelf": "742d9c02",
+    "hero": "0325b893"
   },
   "nikon-fm2": {
     "factory": "chrome",
     "low": [
-      -73.2,
+      -73.3,
       -0.5,
       -20.4
     ],
     "high": [
       72.7,
-      90.8,
+      90.9,
       74.2
     ],
-    "shelf": "34e966b0",
-    "hero": "6073484d"
+    "shelf": "30d754c6",
+    "hero": "f1913eb3"
+  },
+  "olympus-mju-2": {
+    "factory": "black",
+    "low": [
+      -55.2,
+      0.1,
+      -21.5
+    ],
+    "high": [
+      54.1,
+      59.5,
+      21.6
+    ],
+    "shelf": "25c2c16d",
+    "hero": "11993754"
   },
   "olympus-om1": {
     "factory": "chrome",
@@ -176,8 +251,8 @@
       82.6,
       67.2
     ],
-    "shelf": "1f976727",
-    "hero": "a76b523a"
+    "shelf": "0a92555d",
+    "hero": "32593ff7"
   },
   "olympus-trip-35": {
     "factory": "chrome",
@@ -191,8 +266,8 @@
       73.7,
       42.1
     ],
-    "shelf": "bc9b6bdf",
-    "hero": "85bcfbd9"
+    "shelf": "0c2dc567",
+    "hero": "a316eb93"
   },
   "pentax-k1000": {
     "factory": "chrome",
@@ -206,23 +281,68 @@
       92.5,
       63.0
     ],
-    "shelf": "5865473f",
-    "hero": "19c658f0"
+    "shelf": "bcd36be1",
+    "hero": "a61404da"
+  },
+  "planar-50": {
+    "factory": "black",
+    "low": [
+      -30.5,
+      0.0,
+      -30.5
+    ],
+    "high": [
+      30.5,
+      46.8,
+      30.5
+    ],
+    "shelf": "25599def",
+    "hero": "8dfa38e9"
+  },
+  "praktica-mtl5": {
+    "factory": "chrome",
+    "low": [
+      -75.9,
+      -0.7,
+      -23.3
+    ],
+    "high": [
+      76.9,
+      96.5,
+      70.5
+    ],
+    "shelf": "6e420960",
+    "hero": "3bd430d1"
+  },
+  "rollei-35": {
+    "factory": "chrome",
+    "low": [
+      -50.8,
+      0.0,
+      -18.2
+    ],
+    "high": [
+      48.7,
+      67.8,
+      24.4
+    ],
+    "shelf": "9cfaf3b0",
+    "hero": "d48a5c6a"
   },
   "rolleiflex-28f": {
     "factory": "two-tone",
     "low": [
       -47.4,
       0.0,
-      -36.4
+      -37.6
     ],
     "high": [
       67.0,
       150.6,
       71.3
     ],
-    "shelf": "61c9c03e",
-    "hero": "f8c48977"
+    "shelf": "6d2e0b78",
+    "hero": "836cf776"
   },
   "summicron-50": {
     "factory": "chrome",
@@ -236,8 +356,8 @@
       50.0,
       25.5
     ],
-    "shelf": "16eb6605",
-    "hero": "a1a58291"
+    "shelf": "0b5f4ef9",
+    "hero": "6c949aed"
   },
   "yashica-mat-124g": {
     "factory": "black",
@@ -251,14 +371,14 @@
       147.9,
       66.8
     ],
-    "shelf": "8374c7bb",
-    "hero": "374a7a75"
+    "shelf": "0e2f9d91",
+    "hero": "89598e21"
   },
   "yashica-t4": {
     "factory": "black",
     "low": [
       -60.9,
-      -0.0,
+      0.0,
       -18.4
     ],
     "high": [
@@ -266,7 +386,7 @@
       64.8,
       18.9
     ],
-    "shelf": "0adee15a",
-    "hero": "fd0a365e"
+    "shelf": "fac1c543",
+    "hero": "af84c603"
   }
 }

@@ -76,7 +76,7 @@ interface Recipe {
   speck?: number;
   /** Hairlines all over, as metal and paint get with use. */
   hairs?: number;
-  /** Not pads at all but cloth: threads both ways, with a small pyramid on every crossing of the grid. */
+  /** Not pads at all but cloth: threads both ways, with a small four-sided pit on every crossing of the grid. */
   cloth?: boolean;
 }
 
@@ -95,8 +95,10 @@ const RECIPES: Record<Grain, Recipe> = {
   bark: { cells: [32, 21], jitter: 0.75, warp: 0.55, sharp: 2.8, fold: 0.9, swell: 0.2, merge: 0.3, lying: 0.35, lean: 0, broken: 0.2, wrinkle: 0.12, relief: 0.24, soft: 2.2, holes: 0.05, line: 0.12, dark: 1.3 },
   // Thin upright cords, crackled and speckled
   cord: { cells: [18, 13], jitter: 0.3, warp: 0.65, sharp: 2.8, fold: 0.12, swell: 0.2, merge: 0.3, lying: -2.2, broken: 0.35, wrinkle: 1, relief: 0.17, soft: 1.3, line: 0.24, dark: 0.5, speck: 0.25 },
-  // Soft leather of later cameras: smooth, with a stretched net of thin raised veins
-  crease: { cells: [17, 26], jitter: 0.88, warp: 0.9, sharp: 5, fold: -0.7, swell: -0.05, level: 0.2, merge: 0.5, lying: 0.5, lean: 30, stretch: 1.3, broken: 0.33, wrinkle: 0.28, relief: 0.16, soft: 1.4, dark: 0.8 },
+  // Soft leather of later cameras: a net of low, rounded veins with fine wrinkles between them
+  crease: { cells: [17, 26], jitter: 0.88, warp: 1.1, sharp: 5, fold: -0.7, swell: -0.05, level: 0.2, merge: 0.5, lying: 0, lean: 30, stretch: 1.05, broken: 0.12, wrinkle: 1.1, relief: 0.14, soft: 2.4, dark: 2 },
+  // Moulded covering of the CLE: short crumpled ridges that rise to the right
+  crumple: { cells: [17, 26], jitter: 0.88, warp: 0.9, sharp: 3.2, fold: -0.6, swell: -0.05, level: 0.2, merge: 0.65, lying: 0.1, lean: 42, stretch: 1.5, broken: 0.55, wrinkle: 0.7, relief: 0.24, soft: 2.2, dark: 1.5 },
   // Coarse leatherette of the Autocord: upright lumps that lean, with long folds between them
   lump: { cells: [16, 11], jitter: 0.9, warp: 0.9, sharp: 3, fold: 1, swell: 0.35, level: 0.84, merge: 0.35, lying: 0.35, lean: 104, stretch: 1.4, broken: 0.15, wrinkle: 0.3, relief: 0.32, soft: 2, holes: 0.05, line: 0.12, dark: 1.3 },
   // Rough covering of the SR-T: small beads in loose, level rows
@@ -127,8 +129,12 @@ uint mixBits(uint h) {
   h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
   return h;
 }
+// Points lie at most one repeat outside, and phones divide whole numbers slowly
+ivec2 wrap(ivec2 c, ivec2 period) {
+  return c + period * (ivec2(lessThan(c, ivec2(0))) - ivec2(greaterThanEqual(c, period)));
+}
 vec2 rnd(ivec2 c, ivec2 period, int salt) {
-  c = ((c % period) + period) % period;
+  c = wrap(c, period);
   uint h = mixBits(uint(c.x) + uint(c.y) * 4096u + uint(salt) * 16777619u + uint(uSeed) * 7919u);
   return vec2(float(h & 0xffffu), float(h >> 16)) / 65535.0;
 }
@@ -161,7 +167,7 @@ vec4 pads(vec2 p, ivec2 period) {
     vec2 reach = c - f;
     float r = length(reach - uAlong * dot(reach, uAlong) * uStretch);
     // Keep the five nearest, in order
-    ivec2 own = ((i + g) % period + period) % period;
+    ivec2 own = wrap(i + g, period);
     for (int j = 0; j < 5; j++) {
       if (r < d[j]) {
         float r2 = d[j]; ivec2 o2 = id[j]; vec2 c2 = at[j];
@@ -183,7 +189,7 @@ vec4 pads(vec2 p, ivec2 period) {
     o.z += b[k] / sb * rnd(id[k], period, 2).x;
     for (int j = 0; j < k; j++) {
       ivec2 pair = id[k] + id[j];
-      float deep = rnd(pair + ivec2(id[k].x * id[j].x, id[k].y * id[j].y), ivec2(4093), 3).x;
+      float deep = rnd((pair + id[k] * id[j]) % 4093, ivec2(4093), 3).x;
       deep = mix(1.0, smoothstep(0.05, 0.85, deep), uMerge);
       vec2 e = normalize(at[k] - at[j]);
       deep *= mix(1.0 - uLying, 1.0, abs(e.y * uAlong.x - e.x * uAlong.y));
@@ -244,12 +250,17 @@ void main() {
   }
   if (uCloth > 0.5) {
     vec2 c = abs(fract(p) - 0.5);
-    vec2 thread = 0.5 + 0.5 * cos(PI2 * p * 8.0);
-    float cone = clamp(1.0 - max(c.x, c.y) / 0.24, 0.0, 1.0);
+    // No thread is as thick as the next
+    vec2 worn = vec2(noise(p * vec2(8.0, 1.0), period * ivec2(8, 1), 61), noise(p * vec2(1.0, 8.0), period * ivec2(1, 8), 62));
+    vec2 thread = (0.5 + 0.5 * cos(PI2 * p * 8.0)) * (0.55 + 0.45 * worn);
+    vec2 own = rnd(ivec2(floor(p)), period, 63), q = fract(p) - 0.5;
+    float pit = clamp(1.0 - max(c.x, c.y) / mix(0.19, 0.25, own.x), 0.0, 1.0);
     // Two of the eight threads lie lower and draw a wider check
     vec2 low = smoothstep(0.1, 0.2, abs(abs(fract(p + 0.5) - 0.5) - 0.24));
-    h = 0.22 + 0.07 * (thread.x + thread.y) + 0.05 * (low.x + low.y) + 0.62 * min(cone * 1.15, 1.0) + 0.05 * ripple;
-    shade = (0.34 * (1.0 - max(thread.x, thread.y)) + 0.14 * (2.0 - low.x - low.y)) * (1.0 - min(cone * 4.0, 1.0));
+    h = 0.62 + 0.03 * (thread.x + thread.y) + 0.02 * (low.x + low.y) - mix(0.42, 0.6, own.y) * pit + 0.08 * (ripple - 0.5);
+    // Light falls into the pits from above and only reaches the lower wall
+    float lit = smoothstep(-0.03, 0.03, -q.y - abs(q.x)), inside = smoothstep(0.0, 0.25, pit);
+    shade = (0.2 + 0.24 * (1.0 - max(thread.x, thread.y)) + 0.07 * (2.0 - low.x - low.y)) * (1.0 - inside) + mix(0.58, 0.0, lit) * inside;
   }
   // Height from -1 to 1.5 in 16 bits, spread over two channels
   float v = clamp((h + 1.0) / 2.5, 0.0, 1.0) * 65535.0;
@@ -285,13 +296,21 @@ void main() {
 }
 `;
 
-export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose: () => void } {
+const plainShader = /* glsl */ `${COMMON}
+out vec4 outColor;
+void main() { outColor = vec4(0.5, 0.5, 1.0, 0.5); }
+`;
+
+/**
+ * Every surface starts out plain. Each call of next draws one more pattern, until it returns
+ * false, so that the first pictures on a slow phone do not have to wait for all of them.
+ */
+export function buildGrain(renderer: WebGLRenderer): { texture: Texture; next: () => boolean; dispose: () => void } {
   const target = new WebGLArrayRenderTarget(SIZE, SIZE, GRAINS.length, { depthBuffer: false });
   const { texture } = target;
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
-  texture.generateMipmaps = false;
   texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   const height = new WebGLRenderTarget(SIZE, SIZE, { depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter, generateMipmaps: false });
@@ -307,12 +326,28 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
     });
   const first = draw(heightShader, { uCells: new Vector2(), uJitter: 0, uWarp: 0, uSharp: 0, uFold: 0, uSwell: 0, uMerge: 0, uLying: 0, uBroken: 0, uWrinkle: 0, uSeed: 0, uHoles: 0, uPores: 0, uDents: 0, uDeep: 0, uBricks: 0, uDark: 1, uLine: 0, uPits: 0, uHairs: 0, uSpeck: 0, uCloth: 0, uLevel: 0, uStretch: 0, uAlong: new Vector2() });
   const second = draw(slopeShader, { uHeight: height.texture, uScale: new Vector2(), uSoft: 1 });
-  const quad = new Mesh(new PlaneGeometry(2, 2), first);
+  const plain = draw(plainShader, {});
+  const quad = new Mesh(new PlaneGeometry(2, 2), plain);
   quad.frustumCulled = false;
   const camera = new OrthographicCamera();
+  const tools = [quad.geometry, plain, first, second, height];
+  const clean = () => {
+    for (const tool of tools.splice(0)) tool.dispose();
+  };
+
   const before = renderer.getRenderTarget();
-  GRAINS.forEach((name, layer) => {
-    const r = RECIPES[name];
+  GRAINS.forEach((_, layer) => {
+    // The smaller copies are made once, after the last layer
+    texture.generateMipmaps = layer === GRAINS.length - 1;
+    renderer.setRenderTarget(target, layer);
+    renderer.render(quad, camera);
+  });
+  renderer.setRenderTarget(before);
+
+  let layer = 0;
+  const next = () => {
+    if (!tools.length) return false;
+    const r = RECIPES[GRAINS[layer]];
     const a = first.uniforms;
     a.uCells.value.set(...r.cells);
     a.uJitter.value = r.jitter;
@@ -339,6 +374,7 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
     a.uLevel.value = r.level ?? 0.86;
     a.uStretch.value = 1 - 1 / (r.stretch ?? 1);
     a.uAlong.value.set(Math.cos(((r.lean ?? 0) * Math.PI) / 180), Math.sin(((r.lean ?? 0) * Math.PI) / 180));
+    const before = renderer.getRenderTarget();
     quad.material = first;
     renderer.setRenderTarget(height);
     renderer.render(quad, camera);
@@ -347,15 +383,16 @@ export function buildGrain(renderer: WebGLRenderer): { texture: Texture; dispose
     b.uScale.value.set((2.5 * r.relief * SIZE) / r.cells[0], (2.5 * r.relief * SIZE) / r.cells[1]);
     b.uSoft.value = (r.soft * SIZE) / 1024;
     quad.material = second;
-    // The smaller copies are made once, after the last layer
-    texture.generateMipmaps = layer === GRAINS.length - 1;
     renderer.setRenderTarget(target, layer);
     renderer.render(quad, camera);
-  });
-  renderer.setRenderTarget(before);
-  quad.geometry.dispose();
-  first.dispose();
-  second.dispose();
-  height.dispose();
-  return { texture, dispose: () => target.dispose() };
+    renderer.setRenderTarget(before);
+    layer++;
+    if (layer === GRAINS.length) clean();
+    return layer < GRAINS.length;
+  };
+  const dispose = () => {
+    clean();
+    target.dispose();
+  };
+  return { texture, next, dispose };
 }

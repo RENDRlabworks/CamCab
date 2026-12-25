@@ -20,6 +20,7 @@ export interface GlassSpec {
   blades: number;
   coats: string[];
   strength: number;
+  wide?: number;
 }
 
 /** The light an item is seen in. One object is shared by every material on stage. */
@@ -122,6 +123,8 @@ ${DITHER_GLSL}
 
 // Patterns are read a little out of focus. Sharper than any lens, they would look drawn
 #define SOFT 1.74
+/** The same for coverings, set so that their detail is as strong as in photos. */
+#define SOFT_SKIN 2.2
 
 mat3 spin; // from the item to the world, without its size
 
@@ -157,7 +160,7 @@ float past(vec3 r, vec3 flatModel, float rough, out vec3 met, out float sure) {
   vec3 dir = r * spin;
   vec3 start = (vModel - uFieldAt.xyz) * uFieldAt.w, from = start + flatModel * 1.2;
   sure = smoothstep(1.1, 1.9, distanceAt(start + flatModel * 2.2));
-  float rise = max(dot(dir, flatModel), 0.0), wide = 0.02 + 0.5 * rough * rough;
+  float rise = max(dot(dir, flatModel), 0.0), wide = 0.01 + 2.0 * rough * rough;
   float t = 0.4, clear = 1.0, before = 1e3;
   vec3 hit = from;
   met = vec3(0.0);
@@ -165,17 +168,15 @@ float past(vec3 r, vec3 flatModel, float rough, out vec3 met, out float sure) {
     vec3 cell = from + dir * t;
     if (any(lessThan(cell, vec3(0.5))) || any(greaterThan(cell, uFieldSize - 0.5))) break;
     float gap = distanceAt(cell);
-    // The surface it starts from is not in its own way
-    if (gap < 0.75 * (1.2 + rise * t)) {
-      // It may have come closest a little before this step
-      float back = gap > 0.0 ? gap * gap / (2.0 * before) : 0.0;
-      float now = 0.5 + 0.5 * (gap > 0.0 ? sqrt(gap * gap - back * back) : gap) / (0.22 + wide * max(t - back, 0.0));
-      if (now < clear) {
-        clear = now;
-        hit = cell - dir * back;
-      }
-      if (now <= 0.0) break;
+    // It may have come closest a little before this step
+    float back = gap > 0.0 ? min(gap * gap / (2.0 * before), t) : 0.0, far = t - back;
+    // The surface it starts from is not in its own way, so the cone stays above it
+    float now = 0.5 + 0.5 * (gap > 0.0 ? sqrt(max(gap * gap - back * back, 0.0)) : gap) / min(0.22 + wide * far, 0.75 * (1.2 + rise * far));
+    if (now < clear) {
+      clear = now;
+      hit = cell - dir * back;
     }
+    if (now <= 0.0) break;
     before = max(gap, 0.4);
     t += before;
   }
@@ -208,7 +209,7 @@ vec3 stepX, stepY; // how far the next pixel is on the model
 vec4 pressed(vec3 n, out vec3 slope) {
   vec2 sheet = vec2(dot(vTurn.xy, vec2(65280.0, 255.0)), dot(vTurn.zw, vec2(65280.0, 255.0))) / (128.0 * fC.y);
   vec3 v = normalize(cross(n, length(n.xz) < 0.25 ? vec3(1.0, 0.0, 0.0) : vec3(n.z, 0.0, -n.x)));
-  vec3 u = cross(v, n), dx = stepX * SOFT / fC.y, dy = stepY * SOFT / fC.y;
+  vec3 u = cross(v, n), dx = stepX * SOFT_SKIN / fC.y, dy = stepY * SOFT_SKIN / fC.y;
   vec4 g = textureGrad(uGrain, vec3(sheet, fC.x), vec2(dot(dx, u), dot(dx, v)), vec2(dot(dy, u), dot(dy, v)));
   slope = (u * (g.x - 0.5) + v * (g.y - 0.5)) * 4.0;
   return g;
@@ -231,7 +232,7 @@ vec4 pattern(int face, out vec3 slope) {
 #define USED ${GRAINS.indexOf("used")}.0
 
 #ifdef HERO
-#define KEY 1.2
+#define KEY 1.6
 #define HAIR_PAINT 0.13
 #define HAIR_METAL 0.14
 #define TARNISH 0.015
@@ -286,7 +287,7 @@ void main() {
   float bounce = baked.z;
   float shut = 1.0;
 
-  vec3 flatModel = nModel;
+  vec3 flatModel = nModel, calm = nModel;
   float slow = 0.5;
   if (fC.x > -0.5) {
     vec3 slope;
@@ -406,15 +407,18 @@ void main() {
 #ifdef HERO
     // Polished parts show it as it is
     vec3 met = vec3(0.0);
-    float free = 1.0, sure = 0.0, polished = coat > 0.0 ? smoothstep(0.3, 0.18, coatRough) : smoothstep(0.24, 0.14, rough);
+    float free = 1.0, sure = 0.0, polished = coat > 0.0 ? smoothstep(0.3, 0.18, coatRough) : metal > 0.5 ? smoothstep(0.8, 0.65, rough) : smoothstep(0.24, 0.14, rough);
     float turned = (vTurn.w * 255.0 - 128.0) / 127.0;
     if (metal > 0.05 && coat < 0.01) polished *= smoothstep(0.5, 0.2, turned);
     if (polished > 0.0) {
-      free = past(coat > 0.0 ? reflect(-toEye, flatN) : r, flatModel, coat > 0.0 ? coatRough : rough, met, sure);
+      // Scratches glint, but the shapes in a mirror stay whole
+      vec3 still = normalize(mix(normalize(spin * calm), coat > 0.0 ? flatN : n, 0.25));
+      free = past(reflect(-toEye, still), calm, coat > 0.0 ? coatRough : rough, met, sure);
       polished *= sure;
     }
     float traced = coat > 0.0 ? 0.0 : polished;
-    vec3 inWay = mix(near, met, traced);
+    // Satin metal shows that something is there, not what it is
+    vec3 inWay = mix(near, met, traced * smoothstep(0.3, 0.18, rough));
     vec3 image = mix(inWay, radiance(r, rough), mix(seen, free * horizon, traced));
 #else
     vec3 image = mix(near, radiance(r, rough), seen);
@@ -435,8 +439,11 @@ void main() {
 #endif
     vec3 mirror = image * spec * shut;
 #ifdef HERO
-    // The main light hangs above, so the upper side of every pad is brighter than the lower one
-    if (fC.x > -0.5 && metal < 0.5) mirror *= clamp(1.0 + KEY * dot(n - flatN, vec3(-0.33, 0.94, 0.0)), 0.3, 2.5);
+    // The main light hangs above, so the upper side of every pad is brighter than the lower one. Leather does not glint
+    if (fC.x > -0.5 && metal < 0.5) {
+      float up = KEY * dot(n - flatN, vec3(-0.33, 0.94, 0.0));
+      mirror *= up > 0.0 ? 1.0 + up / (1.0 + 5.0 * up) : max(1.0 + up, 0.3);
+    }
 #endif
     vec3 body = (irradiance(normalize(mix(n, bent, 0.6))) * open + near * (1.0 - open)) * colour * (1.0 - metal) * shut;
 #ifdef HERO
@@ -570,6 +577,7 @@ export class PhotoMaterial extends ShaderMaterial {
         uGlassA: { value: Array.from({ length: MAX_GLASS }, () => new Vector4()) },
         uGlassB: { value: Array.from({ length: MAX_GLASS }, () => new Vector4()) },
         uCoats: { value: Array.from({ length: MAX_GLASS * 3 }, () => new Vector4()) },
+        uWide: { value: Array.from({ length: MAX_GLASS }, () => 1) },
       },
     });
     this.rows = rows;
@@ -585,6 +593,7 @@ export class PhotoMaterial extends ShaderMaterial {
     model.glass.slice(0, MAX_GLASS).forEach((g, i) => {
       u.uGlassA.value[i].set(...g.at, g.radius);
       u.uGlassB.value[i].set(g.bulge / g.radius, g.depth / g.radius, g.iris / g.radius, g.axis === "y" ? -g.blades : g.blades);
+      u.uWide.value[i] = g.wide ?? 1;
       for (let k = 0; k < 3; k++) {
         const c = scratch.set(g.coats[k] ?? "#7a72a8");
         u.uCoats.value[i * 3 + k].set(c.r, c.g, c.b, g.strength);

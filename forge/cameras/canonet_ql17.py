@@ -15,13 +15,13 @@ from parts import *
 
 ZONES = {
     "cover": "chrome-clean#dbdce1",
-    "base": "chrome-clean#dedfe3",
-    "skin": "bark@0.9*0.42#322f36",
+    "base": "chrome-clean#d4d5df",
+    "skin": "bark@0.6*0.85#312f37",
     "trim": "chrome-clean#dedfe3",
-    "bright": "chrome-bright",
+    "bright": "chrome-bright#f4f3f9",
     "steel": "nickel#cdcac4",
     "ring": "silver-paint#f7f5f9",
-    "focus": "plastic-grey#cdccd5",
+    "focus": "plastic-grey#cdccd6",
     "shutter": "matte-black#0a0a0c",
     "nameplate": "lens-black#36363b",
     "void": "void",
@@ -29,7 +29,7 @@ ZONES = {
     "beige": "plastic#cfc4a8",
     "mask": "gloss-black",
     "glassblack": "gloss-black",
-    "plastic": "plastic-smooth#151418",
+    "plastic": "plastic-smooth#2e2b34",
     "blue": "chrome-bright#bfe0ff",
     "grey": "window#121315",
     "cushion": "window#303034",
@@ -705,8 +705,8 @@ def ring_letter(ch):
 
 
 def front_of_lens(m, at):
-    # The filter rim: bright outside, threaded inside
-    m.turn([(24.7, 40.2), (25.0, 40.4), (25.0, 44.2), (24.9, 44.7), (24.0, 44.7), (23.85, 44.5)], "bright", at=at, bevel=0.15, marks=0.25, segments=None if m.hero else 64)
+    # The filter rim: satin outside, threaded inside
+    m.turn([(24.7, 40.2), (25.0, 40.4), (25.0, 44.2), (24.9, 44.7), (24.0, 44.7), (23.85, 44.5)], "trim", at=at, bevel=0.15, marks=0.25, segments=None if m.hero else 64)
     thread = [(23.85, 44.5)]
     for i in range(4 if m.hero else 0):
         z = 44.35 - i * 0.75

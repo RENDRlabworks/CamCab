@@ -10,9 +10,10 @@ from parts import edges_at, lug_eye, soft
 ZONES = {
     "chrome": "chrome#d9d9df",
     "bright": "chrome-bright#e3e4ec",
-    "turned": "chrome-turned#cbcbd0",
-    "knurl": "chrome-turned#a7a6a6",
-    "skin": "vulcanite~0.81#0b0b0d",
+    "turned": "chrome-turned#c8c8cd",
+    "knurl": "chrome-turned#9e9d9d",
+    "skin": "vulcanite@0.75*0.92~0.84#08080b",
+    "doorskin": "vulcanite@0.85*1.4#151318",
     "lens": "chrome-turned",
     "tube": "chrome-bright",
     "black": "matte-black",
@@ -45,7 +46,7 @@ ZONES = {
 }
 
 FACTORY = "chrome"
-ROLES = {"metal": ["chrome"], "base": [], "ink": ["ink", "inkmaker", "inkmodel"], "skin": ["skin"], "barrel": ["lens"], "barrel-ink": ["lensink", "inkmakerlens", "inkmodellens"]}
+ROLES = {"metal": ["chrome"], "base": [], "ink": ["ink", "inkmaker", "inkmodel"], "skin": ["skin", "doorskin"], "barrel": ["lens"], "barrel-ink": ["lensink", "inkmakerlens", "inkmodellens"]}
 
 F = View(centre=(960, 640), scale=10.66, distance=800, origin=(2.58, 36.4))
 
@@ -388,7 +389,7 @@ def back(m):
     door = soft(door, [e for e in outer if e.bounding_box().max.Y > 52.3 and e.bounding_box().min.Y > 52.3], 0.75)
     door = soft(door, [e for e in door.edges() if e.bounding_box().max.Z < z - 0.88], 0.22)
     m.add(door, "door")
-    m.add(extrude(seen * RectangleRounded(78.6, 34.4, 1.3), amount=1.02), "skin")
+    m.add(extrude(seen * RectangleRounded(78.6, 34.4, 1.3), amount=1.02), "doorskin")
     for side in (-1, 1):
         x = BACK_MID + side * 46.6
         m.mesh(place(slab(slot2d(2.0, 47.6, 0.8), 1.35, edge=0.9, steps=5), at=(x, 29.25, z + 0.3), axis="-z"), "door")

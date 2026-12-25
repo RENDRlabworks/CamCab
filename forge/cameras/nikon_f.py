@@ -11,13 +11,13 @@ from kit import *
 from parts import *
 
 ZONES = LENS_ZONES | {
-    "paint": "enamel-worn~0.98#070404",
+    "paint": "enamel-worn~0.98#28282a",
     "front": "enamel-deep~0.75#0a0c0a",
     "bottom": "enamel-worn",
     "door": "enamel-deep",
-    "knob": "enamel-worn~0.84#171e23",
+    "knob": "enamel-worn~0.84#403f3f",
     "dial": "matte-black",
-    "skin": "dimpled@0.92*1.4~0.92#050706",
+    "skin": "leatherette@1.1*1.05~0.90#0d1113",
     "silver": "aluminium#b9bdbf",
     "levertop": "plastic-grey#c4c6cb",
     "bright": "chrome-bright",
@@ -749,6 +749,11 @@ def wind_lever(m):
         m.mesh(merge(ribs_), "silver", shade="point")
 
 
+def knob(m):
+    """The zone of a knurled rim. On the rack its few wide facets would wear to brass all over."""
+    return "knob" if m.hero else "black"
+
+
 def release(m):
     """The release with its collar, turned to A for normal use or to R to wind the film back."""
     x, z = -39.9, -8.2
@@ -758,7 +763,7 @@ def release(m):
 
     turn([(6.3, DECK - 0.1), (6.3, 72.6), (5.9, 72.8), (5.9, 77.6)], "black", bevel=0.08)
     before = len(m.parts)
-    turn([(6.0, 77.4), (6.7, 77.45), (6.7, 79.8), (6.55, 79.95), (6.2, 79.95), (6.0, 79.8), (5.3, 77.3)], "knob", bevel=0, teeth=(60, 0.26, 77.45, 79.85, "v"))
+    turn([(6.0, 77.4), (6.7, 77.45), (6.7, 79.8), (6.55, 79.95), (6.2, 79.95), (6.0, 79.8), (5.3, 77.3)], knob(m), bevel=0, teeth=(60, 0.26, 77.45, 79.85, "v"))
     crisp_teeth(m, before, 77.4, 79.82)
     for part in m.parts[before:] if m.hero else []:
         # A gap in the rim toward the front
@@ -866,7 +871,7 @@ def rewind(m):
     slot = sg.box(x - 10, low, x + 10, high)
     before = len(m.parts)
     for part in whole.difference(slot).geoms:
-        m.mesh(place(closed(part, crown - 76.1, edge=0.3, steps=1), at=(0, 76.1, 0), matrix=UP), "knob")
+        m.mesh(place(closed(part, crown - 76.1, edge=0.3, steps=1), at=(0, 76.1, 0), matrix=UP), knob(m))
     crisp_teeth(m, before, 70, crown - 0.29)
     m.mesh(place(closed(whole.intersection(slot), floor - 76.1, edge=0.1), at=(0, 76.1, 0), matrix=UP), "black")
     # The crank with its slanted end, and the stepped knuckle at the other

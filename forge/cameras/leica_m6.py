@@ -13,9 +13,9 @@ from parts import *
 ZONES = {
     "plate": "black-chrome#464446",
     "foot": "black-chrome#3d3b3d",
-    "control": "black-chrome#414044",
+    "control": "black-chrome#414045",
     "tip": "plastic-smooth#2b2732",
-    "skin": "creased~0.98#0f0b12",
+    "skin": "creased@1.3*0.72~0.98#1a1823",
     # Smooth field in the covering that carries the country
     "field": "matte-black#141416",
     "door": "satin-black~0.76#0f0b11",
@@ -26,7 +26,7 @@ ZONES = {
     "gloss": "gloss-black",
     "void": "void",
     "lug": "chrome-clean#ada9aa",
-    "nickel": "nickel#cac6c5",
+    "nickel": "nickel#c5c2c1",
     "button": "aluminium#e4e5e7",
     "reddot": "enamel-red",
     "counter": "dial-white",

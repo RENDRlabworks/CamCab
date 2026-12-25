@@ -69,6 +69,7 @@ function prepared(gl: WebGLRenderer, draw: () => { dispose: () => void }[]) {
 export function Studio() {
   const { gl, size } = useThree();
   const theme = useStore((s) => s.theme);
+  const nextPattern = useRef<(() => boolean) | null>(null);
 
   useLayoutEffect(() => {
     view.metrics = measure(size.width, size.height);
@@ -82,6 +83,7 @@ export function Studio() {
     light.uGrain.value = grain.texture;
     light.uGel.value = gel.texture;
     light.uGelTop.value = gel.top;
+    nextPattern.current = grain.next;
     return [grain, gel];
   }), [gl]);
 
@@ -99,6 +101,10 @@ export function Studio() {
     if (camera instanceof RackCamera) camera.place(view.metrics, Math.round(view.scroll * ratio) / ratio);
     renderer.getDrawingBufferSize(pool.uScreen.value);
     pool.uSpan.value = view.metrics.rackPx * ratio;
+
+    // One pattern a frame, so that the rack is there before the last of them
+    if (nextPattern.current?.()) invalidate();
+    else nextPattern.current = null;
   }, ORDER.view);
 
   return (

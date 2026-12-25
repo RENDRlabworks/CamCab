@@ -18,7 +18,7 @@ ZONES = {
     "barrel": "aluminium#e2e5ea",
     "focus": "aluminium#f9f8f9",
     "mount": "aluminium#e6e8ec",
-    "rim": "chrome-clean#d9dce0",
+    "rim": "chrome-clean#dfdee8",
     "thread": "chrome-clean#c4c7cc",
     "catch": "chrome-bright#f2f2f7",
     "flange": "chrome-turned",

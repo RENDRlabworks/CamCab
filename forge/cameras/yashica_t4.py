@@ -6,7 +6,8 @@ back. Their poses were solved together with the size of the body, so the numbers
 millimetres on the camera. The print was read off the front photo, straightened.
 """
 
-from scipy.interpolate import CloughTocher2DInterpolator, CubicSpline, PchipInterpolator, RBFInterpolator
+from scipy.interpolate import CloughTocher2DInterpolator, CubicSpline, PchipInterpolator, RBFInterpolator, RectBivariateSpline
+from scipy.ndimage import gaussian_filter
 from scipy.spatial import Delaunay
 
 import kit
@@ -14,13 +15,14 @@ from kit import *
 from kit import _divide, _outward, _soften
 from parts import *
 
-PLASTIC = "plastic-smooth#11111c"
+PAINT = "plastic-smooth~0.74#0e0b11"
+"""Front, frame, deck and door are one and the same black paint."""
 
 ZONES = {
-    "shell": "plastic-smooth~0.74#0e0b11",
-    "frame": "plastic-smooth#28212b",
+    "shell": PAINT,
+    "frame": "plastic-smooth~0.74#3a363e",
     "grip": "rubber#1f1f24",
-    "panel": "chrome-bright#2c2c30",
+    "panel": "chrome-bright#303032",
     "button": "plastic-smooth~0.86#120b13",
     "display": "gloss-black~0.64#1e141e",
     "well": "matte-black",
@@ -28,23 +30,23 @@ ZONES = {
     "ring": "matte-black~0.85#0c0b10",
     "ridges": "anodised~0.72#0c0b0f",
     "screw": "gunmetal#303034",
-    "void": "void",
+    "void": "void~0.3",
     # Windows
     "finder": "frosted#65656d",
     "sensor": "frosted#4a4a50",
     "clear": "frosted#38383e",
+    "focus": "frosted#42424a",
     "bead": "plastic-grey#86868f",
     "smoke": "window#1e1e22",
-    "eye": "window-eye#c6d3e2",
-    "flash": "flash",
-    "cover": "frosted#424246",
-    "inside": "frosted#50505a",
+    "eye": "window-eye#868d94",
+    "glassflash": "flash",
+    "glasscover": "frosted#424246",
     "grey": "plastic-grey#8b8f92",
     "film": "window#1a1a20",
     "rim": "plastic-grey#1c1c21",
     "lcd": "lcd#a3a39f",
     "lcdwall": "dial-white#5c5c5e",
-    "red": "enamel-red#a80e20",
+    "red": "ink-red#a80e20",
     # Print. The maker's and the model's names can be left out by the app
     "ink": "ink-white#c6c6cd",
     "inktop": "ink-white#c6c6cd",
@@ -55,12 +57,12 @@ ZONES = {
     "inkmakerlensred": "ink-red#a01a26",
     "inkmodel": "ink-red#a91c2a",
     "inkring": "ink-white#b3b3ba",
-    "inkblind": "plastic-smooth",
-    "inkmodelblind": "plastic-smooth",
+    "inkblind": PAINT,
+    "inkmodelblind": PAINT,
 }
 
 FACTORY = "black"
-SILVER, BLACK = "silver-paint", PLASTIC
+SILVER, BLACK = "silver-paint", PAINT
 ROLES = {
     "metal": ["frame"],
     "base": [],
@@ -105,6 +107,14 @@ def curve(*points):
     x, y = np.array(sorted(points), float).T
     line = PchipInterpolator(x, y)
     return lambda q: line(np.clip(q, x[0], x[-1]))
+
+
+def climb(*points):
+    """A height that grows with the given slopes. points lists (x, slope)."""
+    x = np.linspace(min(points)[0], max(points)[0], 500)
+    slope = curve(*points)(x)
+    y = np.r_[0, np.cumsum((slope[1:] + slope[:-1]) / 2 * np.diff(x))]
+    return lambda q: np.interp(q, x, y)
 
 
 def path(points, n, soft=True):
@@ -213,7 +223,7 @@ def bend(mesh, height, matrix=None):
     v, n, f = mesh
     if not len(f):
         return mesh
-    u, w, e = v[:, 0], v[:, 1], 1e-3
+    u, w, e = v[:, 0], v[:, 1], 1e-2
     lean = np.column_stack([height(u + e, w) - height(u - e, w), height(u, w + e) - height(u, w - e)]) / (2 * e)
     v = np.column_stack([u, w, v[:, 2] + height(u, w)])
     n = np.column_stack([n[:, :2] - lean * n[:, 2:], n[:, 2]])
@@ -314,7 +324,6 @@ FOOT = curve((40, -10.2), (34, -10.2), (16, -10.6), (0, -10.9), (-8, -11.2), (-2
 
 JOINT = curve((59.5, -34.9), (53, -33.15), (47.5, -31.65), (42.5, -30.4), (36, -28.9), (30, -27.8), (24, -26.8), (18, -26.05), (12, -25.5), (8, -25.3), (2, -25.5))
 """Where the grip ends and the front plate begins, x over height."""
-HINGE = 36.1
 
 
 def deck_height(x, z):
@@ -347,9 +356,30 @@ END = curve(*[(z, x) for x, z in CORNER[:5]])
 
 def flank(s, y):
     """
-    A point on the right end. s runs along CORNER from 0 to 1, y is the height. The end rolls over
-    into the deck and into the base, with a wider sweep to the side than to the rear.
+    A point on the right end. s runs along CORNER from 0 to 1, y is the height. Beside the hinge its
+    edge is the one of the door, so that only one thin line parts them.
     """
+    s, y = np.broadcast_arrays(np.asarray(s, float), np.asarray(y, float))
+    p, last, (x, z) = _flank(s, y), _flank(np.ones(y.shape), y), hinge_edge(y)
+    high = ease((y - 20) / 20)
+    part = high * ease((s - 0.76) / 0.24) + (1 - high) * ease((s - 0.88) / 0.12)
+    p[..., 0] += (x + 0.3 - last[..., 0]) * ease((s - 0.93) / 0.07)
+    p[..., 2] += (z - last[..., 2]) * part
+    return p
+
+
+def hinge_edge(y):
+    """x and z of the edge of the door at the hinge."""
+    x, top = 35.3, float(RISE(35.3))
+    y = np.clip(y, 0, top)
+    into = np.minimum(np.where(y > 30, (top - y) / float(OVER(x)), y / float(UNDER(x))), 1)
+    sweep = np.sqrt(1 - (1 - into) ** 2)
+    start = np.where(y > 30, float(REAR(x)), float(FOOT(x)))
+    return x + 0.75 * sweep, start + (back(np.full(y.shape, 36.05), y) - start) * sweep
+
+
+def _flank(s, y):
+    """The end rolls over into the deck and into the base, with a wider sweep to the side than to the rear."""
     s, y = np.broadcast_arrays(np.asarray(s, float), np.asarray(y, float))
     way = path(CORNER, 121)
     along = np.gradient(way, axis=0)
@@ -361,9 +391,7 @@ def flank(s, y):
     over = 1 - np.sqrt(np.maximum(1 - np.clip((y - top + high) / high, 0, 1) ** 2, 0))
     below = 1 - np.sqrt(np.maximum(1 - np.clip((low - y) / low, 0, 1) ** 2, 0))
     lean = LEAN * (np.clip(y, 5, 54.6) - 27) ** 2
-    # Beside the hinge its edge follows the door
-    aside = 0.65 * over * ease((s - 0.93) / 0.07)
-    return np.stack([x - nx * (7.35 * over + 4.25 * below + lean) - aside, y, z - nz * (4.9 * over + 3.2 * below + lean)], -1)
+    return np.stack([x - nx * (7.35 * over + 4.25 * below + lean), y, z - nz * (4.9 * over + 3.2 * below + lean)], -1)
 
 
 LEAN = 0.00042
@@ -376,20 +404,90 @@ def flank_top(x, nx):
 
 
 BULGE = curve((40, -15.55), (36, -15.6), (20, -16.4), (5, -17.25), (-10, -17.95), (-25, -18.35), (-40, -18.25), (-48, -17.7), (-54, -16.7), (-60, -15.5))
-RIDGE = [(-16, 61.6), (-22, 61.2), (-28, 60.2), (-33, 58.7), (-37.5, 56.6), (-41, 53.8), (-43.7, 50.2), (-45.6, 46), (-46.9, 41.5), (-47.9, 37), (-48.8, 32), (-49.6, 26)]
-"""The rounded edge of the hollow for the thumb, seen through the camera from the front."""
+"""Depth of the back over x, where it stands upright."""
+BEND = climb((47, 0), (49, 0.015), (50, 0.035), (51, 0.08), (52, 0.12), (54, 0.17), (56, 0.22), (58, 0.27), (60, 0.33), (64, 0.37))
+SHARE = [
+    [10, 20, 38, 25, 10, 4, 4, 8, 25, 55, 80, 100],
+    [10, 20, 38, 25, 10, 4, 4, 9, 28, 58, 83, 100],
+    [10, 20, 38, 25, 11, 6, 7, 13, 35, 65, 88, 100],
+    [10, 20, 38, 25, 13, 9, 12, 19, 42, 72, 94, 100],
+    [10, 20, 39, 28, 17, 16, 22, 29, 50, 78, 97, 100],
+    [10, 20, 40, 31, 23, 27, 36, 42, 60, 82, 100, 100],
+    [10, 20, 40, 35, 32, 40, 50, 55, 68, 86, 100, 100],
+    [10, 20, 40, 38, 39, 48, 58, 63, 74, 90, 100, 100],
+]
+"""
+Its upper part bends forward: BEND over y at the hinge, and this many hundredths of it elsewhere, across at
+x = -46, -41, -36, -31, -26, -20, -14, -8, 2, 12, 24, 40, up every 2 mm from y = 48 to 62.
+"""
+SHARE = RectBivariateSpline([-46, -41, -36, -31, -26, -20, -14, -8, 2, 12, 24, 40], np.arange(48, 63, 2), np.array(SHARE).T / 100, kx=2, ky=2)
+RIDGE = path([(-14, 61.6), (-22, 60.6), (-29, 59.2), (-32, 58.4), (-35.1, 57.5), (-37.9, 56.4), (-40.2, 55.0), (-42.3, 53.2), (-44.1, 51.0), (-45.7, 48.2), (-46.7, 45.3), (-47.4, 42.3), (-48.1, 37), (-48.9, 32), (-49.7, 26)], 400)
+"""The crest beside the hollow for the thumb, seen through the camera from the front."""
+STEEP = curve((-49.7, 0.08), (-48.9, 0.12), (-48.1, 0.17), (-47.4, 0.23), (-46.7, 0.3), (-45.7, 0.34), (-44.1, 0.34), (-42.3, 0.28), (-41, 0.3), (-39, 0.5), (-36, 0.55), (-30, 0.45))
+"""How steeply the back falls away behind the crest, over the x of the crest."""
+
+
+def _back():
+    """Beyond the crest, which stands up a little, the back falls away toward the corner."""
+    x, y = np.arange(-66, 46.1, 0.3), np.arange(-8, 70.1, 0.3)
+    u, v = np.meshgrid(x, y, indexing="ij")
+    crest, here = sg.LineString(RIDGE), shapely.points(u, v)
+    shapely.prepare(crest)
+    far = shapely.distance(crest, here)
+    beyond = np.where(shapely.contains_xy(sg.Polygon([*RIDGE, (-49.7, -10), (60, -10), (60, 61.6)]), u, v), -far, far)
+    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(RIDGE, axis=0), axis=1))]
+    main = BULGE(u) + BEND(v) * SHARE.ev(np.clip(u, -46, 40), np.clip(v, 48, 62))
+    steep = STEEP(np.interp(shapely.line_locate_point(crest, here), along, RIDGE[:, 0])) * ease((v - 22) / 8) * ease((-22 - u) / 8)
+    drop = steep * 0.55 * np.logaddexp(0, beyond / 0.55)
+    room = np.maximum(-12.6 - main, 0.25)
+    lip = 0.2 * steep * np.exp(-(((beyond + 0.9) / 0.8) ** 2))
+    return RectBivariateSpline(x, y, gaussian_filter(main + drop / (1 + (drop / room) ** 4) ** 0.25 - lip, 0.6))
+
+
+BACK = _back()
+THUMB = [
+    [26, 19, 4, 7, 28, 34, 11, -17, -13, 15, 45, 61, 64, 65],
+    [21, 12, -9, -8, 12, 25, 9, -19, -19, 9, 40, 54, 56, 59],
+    [13, 11, -13, -17, -1, 14, 8, -13, -14, 7, 32, 44, 47, 52],
+    [12, 26, -1, -19, -8, 6, 5, -5, -5, 10, 27, 35, 40, 47],
+    [22, 45, 17, -18, -10, 2, 5, 3, 5, 15, 26, 31, 35, 41],
+    [45, 59, 29, -16, -13, -3, 5, 8, 11, 19, 28, 31, 32, 36],
+    [74, 72, 36, -14, -17, -9, 3, 8, 11, 21, 27, 28, 29, 32],
+    [106, 87, 42, -9, -18, -14, -1, 7, 12, 20, 21, 22, 24, 28],
+    [134, 104, 44, -6, -16, -16, -4, 9, 17, 18, 15, 14, 19, 25],
+    [126, 97, 35, -9, -15, -17, -5, 10, 20, 20, 15, 13, 18, 23],
+    [60, 41, 7, -21, -20, -20, -8, 8, 21, 23, 20, 18, 20, 25],
+    [-33, -36, -38, -40, -29, -25, -14, 8, 19, 24, 23, 22, 27, 32],
+    [-128, -109, -85, -58, -38, -28, -22, 7, 18, 22, 24, 28, 38, 44],
+    [-218, -176, -129, -75, -46, -28, -27, -4, 19, 21, 23, 33, 51, 57],
+    [-304, -241, -165, -87, -47, -26, -16, -11, 11, 20, 18, 28, 51, 57],
+    [-375, -293, -192, -105, -48, -13, 11, 3, 5, 11, 11, 10, 21, 33],
+    [-420, -321, -212, -123, -43, 13, 33, 28, 9, 0, 14, 5, -7, 9],
+    [-447, -338, -230, -126, -25, 38, 58, 62, 33, 24, 44, 48, 28, 22],
+    [-467, -354, -241, -119, 4, 81, 102, 96, 74, 70, 79, 92, 79, 53],
+    [-481, -358, -235, -106, 21, 106, 127, 118, 105, 99, 98, 104, 97, 74],
+]
+"""
+The corner beside the thumb, in hundredths of a millimetre: how much further forward it lies than the plain
+shape above. Every 2 mm, across from x = -58 to -32, up from y = 25 to 63. Worked out from the greys of both
+photos of the back: what a glossy black surface shows depends on nothing but its slope.
+"""
+THUMB = RectBivariateSpline(np.arange(-58, -31, 2), np.arange(25, 64, 2), np.array(THUMB).T / 100)
+
+
+def plain(x, y):
+    """Depth of the back without the correction beside the thumb."""
+    return BACK.ev(*np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float)))
+
+
+def thumb(x, y):
+    x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))
+    return THUMB.ev(np.clip(x, -58, -32), np.clip(y, 25, 63)) * ease((-33 - x) / 5) * ease((y - 22) / 12)
 
 
 def back(x, y):
-    """Depth of the back. Above and beside the ridge the thumb finds a hollow."""
-    x, y = np.asarray(x, float), np.asarray(y, float)
-    line = sg.LineString(RIDGE)
-    shapely.prepare(line)
-    far = shapely.distance(line, shapely.points(x, y))
-    beyond = np.where(shapely.contains_xy(sg.Polygon([*RIDGE, (-49.6, -10), (60, -10), (60, 61.6)]), x, y), -far, far)
-    fall = 0.47 * ease((y - 25) / 14) * ease((-15 - x) / 14)
-    hollow = fall * 0.55 * np.logaddexp(0, beyond / 0.55)
-    return BULGE(x) + hollow
+    """Depth of the back."""
+    return plain(x, y) + thumb(x, y)
 
 
 def on_front(mesh):
@@ -614,7 +712,9 @@ def front_shell(m):
                 glossy_.append((corners[0], corners[1], corners[3]))
                 plain.append(corners[1:])
     strip = slice(0, first + 1)
-    m.mesh([grid.patch(strip, slice(start, over + 1)), *([grid.pick(glossy_)] if glossy_ else [])], "panel", shade=narrow(m))
+    # The panel stays flat up to its joint
+    calm = lambda q: (q[0], (lambda n: n / np.linalg.norm(n, axis=1, keepdims=True))(0.2 * q[1] + 0.8 * lift_normals(q[0][:, :2])), q[2])
+    m.mesh([calm(grid.patch(strip, slice(start, over + 1))), *([calm(grid.pick(glossy_))] if glossy_ else [])], "panel", shade=narrow(m))
     m.mesh(grid.patch(strip, slice(0, start + 1)), "shell", shade=narrow(m))
     m.mesh([grid.patch(strip, slice(stop, None)), *([grid.pick(plain)] if plain else [])], "shell", shade=narrow(m))
     # The boss around the tripod thread takes the place of the slope below it
@@ -701,12 +801,24 @@ def grip(m):
 
 # -- Windows ---------------------------------------------------------------
 
+def turned_corners(points, turns):
+    """An outline of which some corners are round. turns says how far before a corner the curve begins."""
+    p, out = np.array(points, float), []
+    for i, q in enumerate(p):
+        if i not in turns:
+            out.append(tuple(q))
+            continue
+        a, b = (q + (r - q) / np.linalg.norm(r - q) * turns[i] for r in (p[i - 1], p[(i + 1) % len(p)]))
+        out += [tuple((1 - t) ** 2 * a + 2 * t * (1 - t) * q + t * t * b) for t in np.linspace(0, 1, 10)]
+    return sg.Polygon(out)
+
+
 SENSOR = (8.86, 46.35)
 FOCUS = (19.45, 55.45)
 LAMP = (27.7, 50.55)
-FLASH = sg.Polygon([(30.9, 59.85), (30.2, 59.5), (29.4, 58.75), (28.7, 57.6), (26.15, 52.0), (25.85, 50.9), (26.05, 50.0), (26.8, 49.4), (28, 49.15), (32, 48.75), (36, 48.45), (40, 48.3), (44, 48.3), (48.0, 48.55), (49.2, 48.95), (49.75, 49.7), (49.95, 51), (49.9, 57.3), (49.5, 58.4), (48.6, 59.05), (47.5, 59.2), (40, 59.55), (32.5, 59.95)])
+FLASH = turned_corners([(29.83, 60.08), (24.98, 49.45), (28, 49.15), (32, 48.75), (36, 48.45), (40, 48.3), (44, 48.3), (49.96, 48.62), (49.9, 59.08), (40, 59.55)], {0: 2.6, 1: 2.3, 7: 2.0, 8: 2.2})
 FINDER = sg.Polygon([(-3.95, 55.8), (-3.88, 56.9), (-3.6, 57.6), (-3.0, 57.95), (-1.9, 58.08), (-0.4, 58.08), (0.7, 57.95), (1.3, 57.6), (1.58, 56.9), (1.65, 55.8), (1.58, 54.75), (1.3, 54.0), (0.7, 53.68), (-0.4, 53.55), (-1.9, 53.55), (-3.0, 53.68), (-3.6, 54.0), (-3.88, 54.75)])
-REFLECTOR = (30.95, 48.6, 49.75, 58.55)
+REFLECTOR = (31.1, 48.75, 49.95, 58.75)
 """Left, right, bottom and top of the opening behind the clear cover of the flash."""
 
 
@@ -739,54 +851,45 @@ def windows(m):
     # Finder: a pale, dusty pane
     put(at_height(FINDER, -0.05), "finder")
 
-    # Autofocus and light sensor, each with a lens at the back of the room
-    for at, r, deep, lens in ((FOCUS, 4.0, 5.0, 1.9), (SENSOR, 3.05, 2.6, 1.3)):
-        zone = "sensor" if at is SENSOR else "smoke"
-        put([shaft(disc(r, at), 0, -deep), at_height(disc(r, at, lens), -deep)], zone)
-        put(at_height(disc(lens, at), -deep + 0.02), "clear")
-        if m.hero and at is SENSOR:
-            put(at_height(disc(r, at, r - 0.17), 0.03), "bead")
-            put(at_height(disc(0.75, at), -deep + 0.05), "smoke")
+    # Autofocus behind a dusty pane, and the light sensor with a lens at the back of its room
+    put(at_height(disc(4.0, FOCUS), -0.05), "focus")
+    put([shaft(disc(3.05, SENSOR), 0, -2.6), at_height(disc(3.05, SENSOR, 1.3), -2.6)], "sensor")
+    put(at_height(disc(1.3, SENSOR), -2.58), "clear")
+    if m.hero:
+        put(at_height(disc(3.05, SENSOR, 2.88), 0.03), "bead")
+        put(at_height(disc(0.75, SENSOR), -2.55), "smoke")
     flash(m, put, disc)
 
 
 def flash(m, put, disc):
-    """A dusty clear cover. The reflector behind it is a trough with an end wall on either side, through which the tube comes."""
+    """One clear cover, a little dusty. The reflector behind it is a white trough with fine grooves along it and rounded ends."""
     x0, x1, y0, y1 = REFLECTOR
-    room = sg.box(x0, y0, x1, y1).buffer(0.25, 4)
+    level = lambda x, y: np.minimum(13.4, front(x, y) - 0.15)
+    face = lambda mesh: (mesh[0], np.tile([0.13, 0, 0.99], (len(mesh[0]), 1)), mesh[2])
     clear = FLASH.buffer(0.01).intersection(RIM["face"].buffer(-0.02))
-    put(at_height(clear.difference(sg.box(x0 - 0.9, y0 - 0.6, x1 + 0.55, y1 + 0.5)), -0.05), "cover")
-    level = lambda x, y: np.full(np.shape(x), 13.3)
-    lay = lambda mesh, zone, shade="point": m.mesh(bend(mesh, level), zone, shade=shade)
-    lay(at_height(sg.box(x0 - 2.2, y0 - 1.6, x1 + 1.6, y1 + 1.4).difference(room), 0.0), "inside")
-    lay(shaft(room, 0, -0.4), "bead")
-
-    # The trough. Its light is bent near the ends, where the polished metal mirrors the walls
-    cy, half, deep = (y0 + y1) / 2, (y1 - y0) / 2 + 0.2, 2.4
-    left, right = x0 - 0.2, x1 + 0.2
-    into = np.array([0, 0.6, 1.2, 1.7, 2.2, 2.7, 3.2, 3.8, 4.6, 5.8, 7.4] if m.hero else [0, 4.0])
-    xs = np.r_[left + into, right - into[::-1]]
-    t = np.linspace(-1, 1, few(14, 4) + 1)
+    room = sg.box(x0 + 0.2, y0 + 0.2, x1 - 0.2, y1 - 0.2).buffer(0.2, 4)
+    window = sg.box(x0 - 1.45, y0 - 0.8, x1 + 1.5, y1 + 1.5)
+    m.mesh(face(on_front(at_height(clear.difference(window), -0.05))), "glasscover", shade="point")
+    behind = sg.box(x0 - 3.2, y0 - 1.9, x1 + 2.8, y1 + 1.4).intersection(RIM["face"].buffer(-0.12))
+    m.mesh(face(bend(at_height(behind.difference(room), 0), level)), "glasscover", shade="point")
+    # Its ends rise in a curve, and there it mirrors whoever stands in front of it
+    cy, half, deep, ends = (y0 + y1) / 2, (y1 - y0) / 2, 4.0, 6.0
+    out = ends * (1 - np.cos(np.linspace(0, math.pi / 2, few(9, 2) + 1)))
+    xs = np.r_[x0 + out, np.linspace(x0 + ends, x1 - ends, few(4))[1:-1], (x1 - out)[::-1]]
+    t = np.sin(np.linspace(-1, 1, 81 if m.hero else 7) * math.pi / 2) * 0.35 + np.linspace(-1, 1, 81 if m.hero else 7) * 0.65
     x, u = np.meshgrid(xs, t)
-    v = np.stack([x, cy + half * u, 12.95 - deep * (1 - u * u)], -1)
-    dark = lambda far: 0.62 * np.exp(-(((far - 2.3 - 1.1 * u * u) / 0.85) ** 2))
-    n = np.stack([dark(x - left) - dark(right - x), -2 * deep / half * u, np.ones_like(x)], -1)
-    n /= np.linalg.norm(n, axis=2, keepdims=True)
-    trough = sheet(v, away=(40, cy, -40))
-    m.mesh((trough[0], n.reshape(-1, 3), trough[2]), "flash", shade="point")
-    for x, way in ((left, 1.0), (right, -1.0)):
-        wall = np.array([[(x, cy + half * q, 12.95 - deep * (1 - q * q) * k) for q in t] for k in (0, 1)])
-        shape = sheet(wall, away=(x - 5 * way, cy, 12))
-        m.mesh((shape[0], np.tile([way * 0.96, 0, 0.28], (len(shape[0]), 1)), shape[2]), "flash", shade="point")
-        if m.hero:
-            hole = np.array([[(x + 0.03 * way, cy + q, z) for q in (-1.25, 1.25)] for z in (12.95, 10.9)])
-            m.mesh(sheet(hole, away=(x - 5 * way, cy, 12)), "bead", shade="point")
+    bay = np.sqrt(np.maximum(1 - np.maximum(1 - np.minimum(x - x0, x1 - x) / ends, 0) ** 2, 0))
+    trough = Grid(np.stack([x, cy + half * u, 13.38 - deep * bay * np.sqrt(np.maximum(1 - u**6, 0))], -1), away=((x0 + x1) / 2, cy, -40))
+    if m.hero:
+        trough.n[..., 1] += 0.07 * np.sin(np.arange(81) * math.pi / 2)[:, None]
+        trough.n /= np.linalg.norm(trough.n, axis=2, keepdims=True)
+    m.mesh(trough.patch(), "glassflash", shade="point")
     if not m.hero:
         return
     # A lamp in the corner
-    put(at_height(disc(1.18, LAMP, 0.98), 0.0), "clear")
-    put(at_height(disc(0.99, LAMP), -0.02), "smoke")
-    put(at_height(disc(0.5, (LAMP[0] + 0.1, LAMP[1] + 0.1)), 0.02), "clear")
+    put(at_height(disc(1.18, LAMP, 0.86), 0.0), "smoke")
+    put(at_height(disc(0.87, LAMP), -0.02), "clear")
+    put(at_height(disc(0.45, (LAMP[0] - 0.1, LAMP[1] - 0.12)), 0.02), "smoke")
 
 
 # -- Print -----------------------------------------------------------------
@@ -963,7 +1066,7 @@ def frame(m):
     holes = [LATCH, *(disc2d(r, (z, y), segments=16) for z, y, r, _ in LEFT_SCREWS)] if m.hero else [LATCH]
     m.mesh(on_left(cells(end.difference(shapely.ops.unary_union(holes)))), "frame")
     rows = []
-    for t in np.linspace(start, math.pi / 2, few(9) + 1):
+    for t in np.linspace(start, math.pi / 2, few(18) + 1):
         y = 51.6 + 11.5 * math.sin(t)
         rows.append([(-float(wall_left(z, min(y, DECK - 1e-9))), y, z) for z in across(t)])
     corner = Grid(rows)
@@ -977,7 +1080,7 @@ def frame(m):
         stations = [*range(at["heel"], len(RIM["end"])), *range(1, at["toe"] + 1)]
         end, normal, back_ = (RIM[k][stations] for k in ("end", "normal", "back"))
         mine = np.column_stack([normal[:, :2], np.zeros(len(normal))])
-        gap = 0.3 - 0.16 * ease(1 - end[:, 1] / 4)
+        gap = 0.38 - 0.2 * ease(1 - end[:, 1] / 4)
         crack(m, end, [(back_, normal), (np.tile([0.0, 0, -1], (len(end), 1)), mine)], "frame", gap=gap)
 
 
@@ -996,6 +1099,9 @@ def right_end(m):
     grid.n[0], grid.n[-1] = (0, 1, 0), (0, -1, 0)
     m.mesh(grid.patch(), "frame")
     RIM["top"], RIM["foot"] = ([(p[0], p[2]) for p in grid.p[i]] for i in (0, -1))
+    edge, i = grid.p[:, -1], np.arange(len(rows) - 1)
+    f = np.concatenate([np.stack([i, i + 1, i + len(rows)], 1), np.stack([i + 1, i + 1 + len(rows), i + len(rows)], 1)])
+    m.mesh(_outward(np.concatenate([edge, edge - grid.n[:, -1] * 0.9]), np.tile([-1.0, 0, 0], (2 * len(rows), 1)), f), "frame", shade="point")
     if not m.hero:
         return
     # The corner behind is a piece of its own, with a joint across the deck and down the side
@@ -1060,7 +1166,7 @@ def raised(shape, high, edge, on, hole=None):
     top = sg.Polygon(beside(p, -edge)).buffer(0)
     top = cells(top.difference(hole) if hole else top, 2.5)
     lift = lambda mesh: (mesh[0] * [1, 1, 0] + np.column_stack([np.zeros((len(mesh[0]), 2)), mesh[0][:, 2] * high(mesh[0][:, 0], mesh[0][:, 1])]), mesh[1], mesh[2])
-    side = moat(p, [(0, -0.4), *((-edge * (1 - math.cos(t)), 0.3 + 0.7 * math.sin(t)) for t in a)], smooth=60)
+    side = moat(p, [(0, -0.4 if kit._shelf else -0.05), *((-edge * (1 - math.cos(t)), 0.3 + 0.7 * math.sin(t)) for t in a)], smooth=60)
     return lift, [on(lift((top[0] + [0, 0, 1], top[1], top[2]))), on(lift(side))]
 
 
@@ -1251,67 +1357,89 @@ def latches(m):
 
 # -- Door ------------------------------------------------------------------
 
-VIEW = sg.box(-1.6, 54.6, 14.4, 55.9).buffer(4.7, 10)
+VIEW = sg.box(-1.6, 54.25, 14.15, 54.95).buffer(4.7, 10)
 """The hollow around the finder."""
 FILM = sg.LineString([(-39.95, 22.75), (-39.95, 35.35)]).buffer(2.85, 14)
+
+
+OVER = curve((-46.5, 3.6), (-42, 3.4), (-38, 3.0), (-34, 2.6), (-30, 2.3), (-25, 2.1))
+UNDER = curve((-44, 7.5), (2, 7.5), (23, 4.8), (34, 4.2))
+BESIDE = curve((15.5, 6.0), (30, 4.6), (38, 5.2), (44, 6.8), (51.6, 8.4))
+"""How far the door is rounded: along the deck and along the base over x, along its free end over y."""
 
 
 def door_edge():
     """Stations along the joint of the door: the point, the way in, how wide the door rolls over there and how far it leans at the hinge."""
     out = []
-    for x in np.linspace(35.3, -46.5, few(34, 9)):
-        out.append((x, float(RISE(x)), float(REAR(x)), 0, -1, 3.5, 0.75 * float(ease((x - 34.2) / 1.1))))
-    n = few(14, 5)
+    for x in np.r_[np.linspace(35.3, -20, few(22, 6)), np.linspace(-20, -46.5, few(22, 4))[1:]]:
+        out.append((x, float(RISE(x)), float(REAR(x)), 0, -1, float(OVER(x)), 0.75 * float(ease((x - 34.2) / 1.1))))
+    n = few(26, 5)
     for i, a in enumerate(np.radians(np.linspace(90, 180, n + 1))):
         if i:
             y = 51.6 + 11.5 * math.sin(a)
-            x = -46.5 + 10.3 * math.cos(a)
+            x = -float(wall_left(float(REAR_Z(min(y, DECK))), min(y, DECK - 1e-9)))
             d = np.array([-math.cos(a) / 10.3, -math.sin(a) / 11.5])
             d /= np.linalg.norm(d)
-            out.append((x, y, float(REAR_Z(min(y, 63.1))), *d, 3.5 + 2.1 * i / n, 0))
-    for y in np.linspace(51.6, 15.5, few(14, 4))[1:]:
-        out.append((float(LEFT_REAR(y)), y, float(REAR_Z(y)), 1, 0, 5.6 + 0.4 * (51.6 - y) / 36, 0))
+            out.append((x, y, float(REAR_Z(min(y, 63.1))), *d, 3.6 + 4.8 * i / n, 0))
+    for y in np.linspace(51.6, 15.5, few(24, 4))[1:]:
+        out.append((float(LEFT_REAR(y)), y, float(REAR_Z(y)), 1, 0, float(BESIDE(y)), 0))
     turn = path([(-56.95, 15.5), (-56.3, 10.8), (-55.0, 7.8), (-53.1, 5.2), (-50.8, 2.9), (-48.4, 1.05), (-45.8, 0.12), (-44.0, 0.0)], few(16, 6))
     way = np.gradient(turn, axis=0)
     way /= np.linalg.norm(way, axis=1, keepdims=True)
     for i, (q, t) in enumerate(zip(turn, way)):
         if i:
             out.append((*q, float(REAR_Z(q[1])) if q[1] > 1 else float(FOOT(q[0])), -t[1], t[0], 6.0 + 1.5 * i / (len(turn) - 1), 0))
-    wide = curve((-44, 7.5), (2, 7.5), (23, 4.8), (34, 4.2))
     for x in np.linspace(-44, 35.3, few(30, 8))[1:]:
-        out.append((x, 0.0, float(FOOT(x)), 0, 1, float(wide(x)), 0.75 * float(ease((x - 34.2) / 1.1))))
+        out.append((x, 0.0, float(FOOT(x)), 0, 1, float(UNDER(x)), 0.75 * float(ease((x - 34.2) / 1.1))))
     return np.array(out, float)
 
 
 def door(m):
     """The door with a round edge all the way around, except along the hinge."""
     x, y, z, dx, dy, wide, lean = door_edge().T
+    joint_, inward = np.column_stack([x, y, z]), np.column_stack([dx, dy, np.zeros(len(x))])
+    # It lies a little lower than the frame, behind a fine groove, so that the groove shows from behind but never from the front
+    low, gap = (0.14 + 0.2 * abs(dx), 0.18 + 0.06 * abs(dx)) if m.hero else (np.zeros(len(x)), np.zeros(len(x)))
     rows, inner = [], None
-    for t in np.radians(np.linspace(0, 90, few(11, 4) + 1)):
-        px, py = x + dx * wide * (1 - math.cos(t)) + lean * math.sin(t), y + dy * wide * (1 - math.cos(t))
-        rows.append(np.column_stack([px, py, z + (back(px, py) - z) * math.sin(t)]))
+    for down, back_ in ((0.12, 0), (0.04, 0.04)) if m.hero else ():
+        rows.append(joint_ + inward * (low + down)[:, None] + np.outer(gap + back_, [0, 0, -1]) + np.outer(lean * 0, [1, 0, 0]))
+    z0 = z - gap - (0.12 if m.hero else 0)
+    for t in np.radians(np.linspace(0, 90, few(16, 4) + 1)):
+        into = low + wide * (1 - math.cos(t))
+        px, py = x + dx * into + lean * math.sin(t), y + dy * into
+        # The corner beside the thumb stays full almost up to its edge
+        full = np.sqrt(1 - (1 - np.minimum((into - low) / 1.3, 1)) ** 2)
+        rows.append(np.column_stack([px, py, z0 + (plain(px, py) - z0) * math.sin(t) + thumb(px, py) * full]))
         inner = np.column_stack([px, py])
     grid = Grid(rows)
     v = np.column_stack([inner, np.zeros(len(inner))])
     grid.n[-1] = on_door((v, np.tile([0.0, 0, 1], (len(v), 1)), np.zeros((1, 3), int)))[1]
     m.mesh(grid.patch(), "shell")
-    plate = sg.Polygon(inner).buffer(0).difference(VIEW)
+    border = [(inner[0][0], q) for q in np.linspace(inner[-1][1], inner[0][1], few(40, 10))[1:-1]]
+    plate = sg.Polygon([*inner, *border]).buffer(0).difference(VIEW)
     plate = plate.difference(FILM.buffer(0.2)) if m.hero else plate
-    # The hollow for the thumb needs a finer net
-    bent = sg.box(-70, 24, -14, 70)
-    m.mesh(on_door(cells(plate.intersection(bent), 1.3 if m.hero else 2.4)), "shell")
-    m.mesh(on_door(cells(plate.difference(bent))), "shell")
+    # The bend, and the hollow for the thumb, need a finer net
+    crest = shapely.segmentize(sg.LineString(RIDGE[RIDGE[:, 1] > 36]).buffer(2.3, 4).simplify(0.02), 0.6)
+    beyond = shapely.segmentize(sg.Polygon([*RIDGE, (-49.7, 20), (-70, 20), (-70, 70), (-14, 70)]).simplify(0.02), 0.8).difference(crest)
+    bent = shapely.segmentize(sg.box(-70, 40, 60, 70), 1.5).difference(crest.union(beyond))
+    rest = plate.difference(shapely.ops.unary_union([crest, beyond, bent]))
+    for part, step in ((plate.intersection(crest), 0.42), (plate.intersection(beyond), 0.6), (plate.intersection(bent), 1.4), (rest, 3.0)) if m.hero else ((plate, 2.0),):
+        m.mesh(on_door(cells(part, step)), "shell")
     # The end at the hinge, and the dark gap beside it
-    edge = np.array([r[0] for r in rows] + [(HINGE, q, float(back(HINGE, q))) for q in np.linspace(rows[-1][0][1], rows[-1][-1][1], 8)[1:-1]] + [r[-1] for r in rows[::-1]])
+    edge = np.array([r[0] for r in rows] + [(p, q, float(back(p, q))) for p, q in border[::-1]] + [r[-1] for r in rows[::-1]])
     deep = edge + [0, 0, 2.2]
     i = np.arange(len(edge) - 1)
     f = np.concatenate([np.stack([i, i + 1, i + len(edge)], 1), np.stack([i + 1, i + 1 + len(edge), i + len(edge)], 1)])
     m.mesh(_outward(np.concatenate([edge, deep]), np.tile([1.0, 0, 0], (2 * len(edge), 1)), f), "well", shade="point")
     if m.hero:
-        # The joint all around
-        out = rows[0]
-        normal = np.column_stack([-dx, -dy, np.zeros(len(x))])
-        crack(m, out, [(np.tile([0.0, 0, 1], (len(out), 1)), normal), (rows[1] - rows[0], grid.n[0])], "frame", gap=0.24 + 0.1 * np.maximum(-normal[:, 0], 0) * ease(y / 12) - 0.06 * np.maximum(-normal[:, 1], 0))
+        # The groove: the edge of the frame, its floor, and the edge of the door
+        strip = lambda a, b, normal, zone: m.mesh(_outward(np.concatenate([a, b]), np.concatenate([normal, normal]), f_), zone, shade="point")
+        i, k = np.arange(len(x) - 1), len(x)
+        f_ = np.concatenate([np.stack([i, i + 1, i + k], 1), np.stack([i + 1, i + 1 + k, i + k], 1)])
+        floor = joint_ + inward * 0.75
+        strip(joint_, floor, np.tile([0.0, 0, -1], (k, 1)), "void")
+        strip(floor, floor + np.outer(gap + 0.05, [0, 0, -1]), -inward, "void")
+        strip(rows[0], rows[0] + inward * 0.6, np.tile([0.0, 0, 1], (k, 1)), "void")
     hinge(m)
     eyepiece(m)
     film_window(m)
@@ -1319,47 +1447,69 @@ def door(m):
 
 def hinge(m):
     """A thin column between the door and the corner of the frame, with the joints of the hinge across it."""
-    inside, r = 36.32, 1.25
-    ys = np.array([2.4, 2.7, 3.4, 6.9, 15, 28, 40.5, 46, 48.5, 50.5, 52, 53.2, 54.2, 54.9]) if m.hero else np.array([2.4, 28, 48, 54.9])
+    inside, r = 36.5, 1.25
+    ys = np.array([2.4, 2.7, 3.4, 6.9, 15, 28, 40.5, 46, 49, 50.5, 51.5, 52.4, 53.2, 53.9, 54.5, 54.9]) if m.hero else np.array([2.4, 28, 48, 54.9])
     # Toward its upper end it narrows to a tip beside the door
-    size = curve((2.4, 1.1), (3.4, r), (46.5, r), (49, 1.12), (51, 0.9), (53, 0.55), (54.9, 0.12))
+    size = curve((2.4, 1.1), (3.4, r), (50, r), (51.5, 1.15), (52.8, 0.95), (53.8, 0.65), (54.5, 0.35), (54.9, 0.12))
     sink = curve((2.4, 0.9), (2.7, 0.35), (3.4, 0), (47, 0), (51, 0.05), (53.5, 0.12), (54.9, 0.3))
     turns = np.radians(np.linspace(0, 180, few(12, 5) + 1))
-    round_ = lambda y, more=0.0: [(inside + float(size(y)) * (1 + math.cos(t)) + more * math.cos(t), y, -15.35 - (0.9 * float(size(y)) ** 0.6 - float(sink(y)) + more) * math.sin(t)) for t in turns]
+    round_ = lambda y, more=0.0: [(inside + float(size(y)) * (1 + math.cos(t)) + more * math.cos(t), y, -15.35 + float(BEND(y)) - (0.9 * float(size(y)) ** 0.6 - float(sink(y)) + more) * math.sin(t)) for t in turns]
     m.mesh(sheet([round_(y) for y in ys], away=(inside + r, 28, 0)), "frame")
-    # Dark ground behind the gap at the door, from the deck around to the base
-    line = path([(62.95, -7.7), (62.0, -9.1), (61.2, -11.4), (59.9, -13.3), (57.5, -14.1), (54, -14.4), (40, -14.5), (6, -14.3), (3.0, -13.4), (1.4, -11.6), (0.05, -9.4)], few(40, 12))
-    m.mesh(sheet([[(x, y, z) for x in (34.4, 37.2)] for y, z in line], away=(36, 30, 0)), "void", shade="point")
+    # Dark ground a little below the common edge of door and frame, from the deck around to the base
+    into, top = 1 - np.cos(np.radians(np.linspace(0, 90, few(16, 6)))), float(RISE(35.3))
+    level = np.r_[top - float(OVER(35.3)) * into, np.linspace(top - float(OVER(35.3)), float(UNDER(35.3)), few(16, 5))[1:-1], (float(UNDER(35.3)) * into)[::-1]]
+    edge = np.column_stack([level, hinge_edge(level)[1]])
+    way = np.gradient(edge, axis=0)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    line = edge + 0.4 * np.column_stack([way[:, 1], -way[:, 0]])
+    line[:, 0] = np.clip(line[:, 0], 0.08, top - 0.08)
+    m.mesh(sheet([[(x, y, z) for x in (34.7, 37.2)] for y, z in line], away=(36, 30, 0)), "void", shade="point")
     flat_on = lambda shape, z: m.mesh(place(at_height(shape, 0), at=(0, 0, z), matrix=REARWARD), "void", shade="point")
     for y0, y1 in ((15.2, 40.7), (4.0, 11.0)):
-        flat_on(sg.box(38.75, y0, 39.75, y1), -15.8)
+        flat_on(sg.box(38.9, y0, 39.85, y1), -15.8)
     if m.hero:
         for y in (43.85, 40.6, 15.05, 6.9):
             band = [[(p[0], y + h, p[2]) for p in round_(y, 0.02)] for h in (-0.09, 0.09)]
             m.mesh(sheet(band, away=(inside + r, y, 0)), "void", shade="point")
 
 
+def on_plate(mesh):
+    """The plate of the finder stands upright, so the hollow around it is deep below and shallow above."""
+    return bend(mesh, lambda x, y: 14.6 - 0.035 * x, REARWARD)
+
+
 def eyepiece(m):
     """A hollow in the door with a glossy plate: the finder, and two small lamps beside it."""
-    show = lambda mesh, zone, shade="point": m.mesh(on_door(mesh), zone, shade=shade)
+    show = lambda mesh, zone, shade="point": m.mesh(on_plate(mesh), zone, shade=shade)
     p = ring(VIEW if m.hero else VIEW.simplify(0.15))
-    wall = [(0, 0), (-0.1, -0.03), (-0.24, -0.14), (-0.36, -0.36), (-0.55, -1.2), (-0.7, -1.45), (-1.0, -1.55)] if m.hero else [(0, 0), (-0.7, -1.55)]
-    show(moat(p, wall, smooth=60), "shell")
-    floor = sg.Polygon(beside(p, wall[-1][0])).buffer(0)
-    plate = sg.box(-1.5, 52.55, 13.5, 57.8).buffer(1.3, 6)
-    show(at_height(floor, -1.55), "shell")
-    show(ribbon(ring(plate), [(0.17, 0), (0, 0)], closed=True, lift=-1.53), "void")
-    window = sg.box(4.3, 52.15, 12.25, 57.45).buffer(0.25, 3)
-    show([at_height(plate.buffer(-0.12).difference(window), -1.45), moat(ring(plate), [(0, -1.6), (-0.03, -1.48), (-0.12, -1.45)], smooth=50)], "panel")
-    # The finder is a deep room with a pale end
-    show(shaft(window, -1.45, -5.2, 0.3), "sensor")
-    show(at_height(window, -5.2), "eye")
+    # Its wall starts with a round edge and runs down to the level of the plate
+    wall = [(0, 0), (0.1, 0.03), (0.24, 0.12), (0.4, 0.34), (0.55, 0.7), (0.68, 0.93), (0.85, 1)] if m.hero else [(0, 0), (0.6, 1)]
+    rows = []
+    for by, part in wall:
+        q = beside(p, -by)
+        rows.append(np.column_stack([q, back(p[:, 0], p[:, 1]) * (1 - part) - (14.55 - 0.035 * q[:, 0]) * part]))
+    rows = [np.concatenate([r, r[:1]]) for r in rows]
+    grid = Grid(rows, away=(6, 54.6, 40), closed=True)
+    v = np.column_stack([p, np.zeros(len(p))])
+    first = on_door((v, np.tile([0.0, 0, 1], (len(v), 1)), np.zeros((1, 3), int)))[1]
+    grid.n[0] = np.concatenate([first, first[:1]])
+    m.mesh(grid.patch(), "shell", shade="point")
+    floor = sg.Polygon(beside(p, -wall[-1][0])).buffer(0)
+    plate = sg.box(-1.0, 52.0, 13.95, 57.25).buffer(1.3, 6)
+    window = sg.box(4.85, 52.1, 12.85, 57.6).buffer(0.25, 3)
+    show(at_height(floor.difference(window), -0.05), "shell")
+    show(ribbon(ring(plate), [(0.17, 0), (0, 0)], closed=True, lift=-0.03), "void")
+    show([at_height(plate.buffer(-0.12).difference(window), 0.05), moat(ring(plate), [(0, -0.1), (-0.03, 0.02), (-0.12, 0.05)], smooth=50)], "panel")
+    # The finder: a bright pane with the side of a prism in it
+    show(shaft(window, 0.05, -0.35, 0.05), "sensor")
+    x0, y0, x1, y1 = window.bounds
+    side, foot = sg.box(x1 - 2.35, y0, x1, y1), sg.box(x0, y0, x1, y0 + 1.15)
+    show(at_height(window.difference(side).difference(foot), -0.35), "eye")
+    show(at_height(window.intersection(side), -0.35), "finder")
+    show(at_height(window.intersection(foot).difference(side), -0.35), "bead")
     if m.hero:
-        # Edges of the prism inside
-        for x, wide in ((10.9, 0.16), (10.1, 0.1), (5.6, 0.1)):
-            show(at_height(sg.box(x, 52.3, x + wide, 57.3), -5.15), "sensor")
-        for y in (56.53, 52.99):
-            show(at_height(disc2d(1.12, (-1.15, y), segments=14), -1.43), "film")
+        for y in (56.53, 53.0):
+            show(at_height(disc2d(1.12, (-0.36, y), segments=16), 0.07), "film")
 
 
 def film_window(m):

@@ -10,12 +10,12 @@ from kit import *
 from parts import *
 
 ZONES = {
-    "chrome": "chrome",
+    "chrome": "chrome#d5d7dc",
     "bright": "chrome-bright#b3b3b5",
     "turned": "chrome-turned#d3d4d7",
-    "sheet": "chrome-clean#e6e9f0",
+    "sheet": "chrome-clean#dee3e9",
     "cast": "satin-black~0.73#0d1214",
-    "skin": "corded@0.8#202627",
+    "skin": "corded@0.8*1.1#202627",
     "black": "matte-black",
     "knob": "satin-black#202225",
     "gloss": "enamel-new",

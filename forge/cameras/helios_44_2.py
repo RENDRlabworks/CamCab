@@ -15,7 +15,7 @@ from parts import *
 
 ZONES = {
     "barrel": "enamel-deep#242027",
-    "knurl": "enamel-deep#332629",
+    "knurl": "enamel-deep#1f151a",
     "lip": "enamel-deep",
     "silver": "aluminium#f2f2f0",
     "markbare": "steel#85827d",

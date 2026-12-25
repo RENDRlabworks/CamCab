@@ -85,6 +85,8 @@ class Glass:
     #: Reflection colours of the coatings, front to back
     coats: tuple[str, ...] = ("#8f7bd0", "#c98a4a", "#5f78c8")
     strength: float = 1.0
+    #: How much of the barrel the iris fills. More than 1 where the blades reach the edge of the front glass
+    wide: float = 1.0
 
 
 @dataclass
