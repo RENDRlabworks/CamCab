@@ -521,7 +521,6 @@ def housing(m):
         k = np.arange(len(n)).reshape(len(y), -1)
         q = np.stack([k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]], -1).reshape(-1, 4)
         m.mesh(_outward(v.reshape(-1, 3), n, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])), "shade", shade="point")
-        m.mesh(blinds(side, m.hero), "cast", shade="point")
         out = np.array([side * 13.0, 2.2, 0])
         out /= np.linalg.norm(out)
         along = np.cross([0, 0, 1.0], out)
@@ -541,23 +540,6 @@ def bright_rim(path, outward):
     k = np.arange(len(v)).reshape(len(rows), -1)
     q = np.stack([k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]], -1).reshape(-1, 4)
     return _outward(v, n, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]))
-
-
-def blinds(side, hero):
-    """
-    Chrome beside a black shoulder mirrors it and grows dark toward it. The app only mirrors the studio, so
-    slats just over the plate keep light from it. They face the plate: nobody sees them, only the light baker does.
-    """
-    lean, high = 0.07, [55.05, 58.2, 61.4, 64.6, 67.8, 71.0, 73.4]
-    pitch, count, high = (0.475, 20, high) if hero else (0.95, 10, high[::3])
-    v = []
-    for middle in pitch * (np.arange(count) + 0.5):
-        half = pitch / 2 * np.interp(middle, [0, 2, 4, 6.5, 9.5], [0.25, 0.4, 0.36, 0.22, 0])
-        for y0, y1 in zip(high, high[1:]):
-            for y, u in ((y0, -half), (y0, half), (y1, half), (y1, -half)):
-                v.append((7.72 + side * (np.interp(y, [55.05, 68.4, 75.0], [29.9, 27.7, 25.6]) + middle + u), y, DEEP + 0.3 + (y1 - y) * lean))
-    q = np.arange(len(v)).reshape(-1, 4)
-    return _outward(np.array(v), np.tile(np.array([0, -lean, -1]) / math.hypot(lean, 1), (len(v), 1)), np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]))
 
 
 # -- Mount -----------------------------------------------------------------

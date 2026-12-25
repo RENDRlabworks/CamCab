@@ -606,6 +606,12 @@ def stamped(shape, thick, edge, height, crease, step=2.5, steps=3):
     return merge(out)
 
 
+def behind(mesh):
+    """The other side of a flat sheet."""
+    v, n, f = mesh
+    return v, -n, f[:, ::-1]
+
+
 def bent(shape, thick, edge, line, angle, radius=1.2, steps=5):
     """Sheet metal, drawn flat and then bent forward along a level line."""
     full = math.radians(angle)
@@ -613,7 +619,7 @@ def bent(shape, thick, edge, line, angle, radius=1.2, steps=5):
     marks = [-1e3, *levels, 1e3]
     top = shape.buffer(-edge, join_style=2)
     out = [flat(top.intersection(sg.box(-1e3, a, 1e3, b)), print=False) for a, b in zip(marks, marks[1:])]
-    out = [(v + [0, 0, thick], n, f) for v, n, f in out if len(f)]
+    out = [(v + [0, 0, thick], n, f) for v, n, f in out if len(f)] + [behind((v, n, f)) for v, n, f in out if len(f)]
 
     def crossed(ring):
         """The outline with a corner wherever it crosses one of those levels."""
@@ -1140,7 +1146,8 @@ def panel(m, corner, up, shape, thick, zone, edge=0.15):
     """Sheet metal standing on the side of the crank. up is its direction there in (z, y), the shape runs along it and outward."""
     d = np.array([0, up[1], up[0]]) / math.hypot(*up)
     out = np.array([-1.0, 0, 0])
-    m.mesh(place(slab(shape, thick, edge=edge, steps=2), at=corner, matrix=np.column_stack([d, out, np.cross(d, out)])), zone)
+    for side in (slab(shape, thick, edge=edge, steps=2), behind(flat(shape, print=False))):
+        m.mesh(place(side, at=corner, matrix=np.column_stack([d, out, np.cross(d, out)])), zone)
 
 
 def crank(m):

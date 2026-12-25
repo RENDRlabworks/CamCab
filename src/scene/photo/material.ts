@@ -1,4 +1,4 @@
-import { Color, Data3DTexture, DataTexture, ShaderMaterial, Texture, Vector3, Vector4 } from "three";
+import { BackSide, Color, Data3DTexture, DataTexture, ShaderMaterial, Texture, Vector3, Vector4 } from "three";
 import { DITHER_GLSL, pool, POOL_GLSL } from "../pool";
 import { INSIDE, REACH } from "./field";
 import { GLASS_GLSL } from "./glass";
@@ -159,7 +159,11 @@ float distanceAt(vec3 cell) { return textureLod(uField, cell / uFieldSize, 0.0).
 float past(vec3 r, vec3 flatModel, float rough, out vec3 met, out float sure) {
   vec3 dir = r * spin;
   vec3 start = (vModel - uFieldAt.xyz) * uFieldAt.w, from = start + flatModel * 1.2;
-  sure = smoothstep(1.1, 1.9, distanceAt(start + flatModel * 2.2));
+  // Satin metal blurs what stands beside it, so there the cells must not show: it hands over to the baked light
+  // more slowly and looks through a wider cone
+  float satin = smoothstep(0.12, 0.26, rough);
+  vec3 above = clamp(start + flatModel * mix(2.2, 5.0, satin), vec3(0.5), uFieldSize - 0.5);
+  sure = smoothstep(mix(0.5, 0.22, satin), mix(0.86, 0.92, satin), distanceAt(above) / max(dot(above - start, flatModel), 0.5));
   float rise = max(dot(dir, flatModel), 0.0), wide = 0.01 + 2.0 * rough * rough;
   float t = 0.4, clear = 1.0, before = 1e3;
   vec3 hit = from;
@@ -171,7 +175,7 @@ float past(vec3 r, vec3 flatModel, float rough, out vec3 met, out float sure) {
     // It may have come closest a little before this step
     float back = gap > 0.0 ? min(gap * gap / (2.0 * before), t) : 0.0, far = t - back;
     // The surface it starts from is not in its own way, so the cone stays above it
-    float now = 0.5 + 0.5 * (gap > 0.0 ? sqrt(max(gap * gap - back * back, 0.0)) : gap) / min(0.22 + wide * far, 0.75 * (1.2 + rise * far));
+    float now = 0.5 + 0.5 * (gap > 0.0 ? sqrt(max(gap * gap - back * back, 0.0)) : gap) / min(0.22 + 0.9 * satin + wide * far, 0.75 * (1.2 + rise * far));
     if (now < clear) {
       clear = now;
       hit = cell - dir * back;
@@ -629,6 +633,46 @@ export class PhotoMaterial extends ShaderMaterial {
 
   set glow(value: number) {
     this.uniforms.uGlow.value = value;
+  }
+}
+
+/** Lettering lies on a surface as a mere sheet: nobody looks at it from behind. */
+const isSheet = (zone: string) => /^(ink|mark)/.test(zone);
+
+/**
+ * The far walls of a camera as seen through a gap or the slit of a door. Next to no light gets in there, where
+ * the photo material alone would let the backdrop shine through.
+ */
+export class InsideMaterial extends ShaderMaterial {
+  constructor() {
+    super({
+      side: BackSide,
+      uniforms: { uSolid: { value: new Array<number>(MAX_ZONES).fill(1) } },
+      vertexShader: /* glsl */ `
+in vec4 _zone;
+uniform float uSolid[${MAX_ZONES}];
+
+void main() {
+  // A hair smaller and 2 mm further back than it is, so that walls lying flush with the outside stay out of
+  // sight, and so does the far side of every tooth of a grip
+  vec4 world = modelMatrix * vec4(position - normal * 0.12, 1.0);
+  world.xyz += normalize(world.xyz - cameraPosition) * length(modelMatrix[0].xyz) * 2.0;
+  gl_Position = projectionMatrix * viewMatrix * world;
+  if (uSolid[int(_zone.x * 255.0 + 0.5)] < 0.5) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
+}
+`,
+      fragmentShader: /* glsl */ `
+void main() {
+  gl_FragColor = vec4(vec3(0.0015), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`,
+    });
+  }
+
+  dress(model: Dressed) {
+    model.zones.forEach((zone, i) => (this.uniforms.uSolid.value[i] = isSheet(zone) ? 0 : 1));
   }
 }
 

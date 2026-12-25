@@ -12,7 +12,7 @@ import { bodyOf, extent, lift, middleOf, shelfSpot, shelfYaw, unitOf, type Named
 import { distanceFor, fromScreen, ORDER, shelfY, SIZE_SCALE, toScreen, view, type Metrics } from "./layout";
 import { clamp, follow, mix, prefersReducedMotion, smooth, spring, step, type Spring } from "./motion";
 import type { CameraModel } from "./photo/load";
-import { PhotoMaterial } from "./photo/material";
+import { InsideMaterial, PhotoMaterial } from "./photo/material";
 import { heroModel, shelfModel } from "./photo/models";
 import { area, coast, present, spin, spot } from "./stage-state";
 
@@ -92,6 +92,7 @@ export function Stage() {
 
   const group = useRef<Group>(null);
   const model = useRef<Mesh>(null);
+  const inner = useRef<Mesh>(null);
   const layer = useRef<Mesh>(null);
   const act = useRef<Act | null>(null);
 
@@ -101,15 +102,21 @@ export function Stage() {
     m.transparent = true;
     return m;
   }, []);
+  const inside = useMemo(() => {
+    const m = new InsideMaterial();
+    m.transparent = true;
+    return m;
+  }, []);
   const backdrop = useMemo(() => new BackdropMaterial(), []);
 
   useLayoutEffect(() => backdrop.setTheme(theme), [backdrop, theme]);
   useEffect(
     () => () => {
       material.dispose();
+      inside.dispose();
       backdrop.dispose();
     },
-    [material, backdrop],
+    [material, inside, backdrop],
   );
 
   // Builds the shaders ahead of the first tap
@@ -171,7 +178,7 @@ export function Stage() {
 
   useFrame(({ viewport, clock }, delta) => {
     const now = act.current;
-    if (!group.current || !model.current || !layer.current) return;
+    if (!group.current || !model.current || !inner.current || !layer.current) return;
     group.current.visible = now?.shown != null;
     layer.current.visible = now !== null;
     if (!now) return;
@@ -190,7 +197,8 @@ export function Stage() {
       if (now.shown && now.shown.item !== item && !still) now.here.value = Math.min(now.here.value, 0.82);
       now.shown = { item, model: best, as };
       material.dress(best, surfacesOf(best, look.finish), (zone) => hides(names, zone));
-      model.current.geometry = best.geometry;
+      inside.dress(best);
+      model.current.geometry = inner.current.geometry = best.geometry;
       group.current.visible = true;
     }
     const { shown } = now;
@@ -298,7 +306,9 @@ export function Stage() {
         <planeGeometry args={[2, 2]} />
       </mesh>
       <group ref={group} visible={false}>
-        <mesh ref={model} material={material} renderOrder={11} />
+        <mesh ref={model} material={material} renderOrder={11}>
+          <mesh ref={inner} material={inside} renderOrder={12} />
+        </mesh>
       </group>
     </>
   );
