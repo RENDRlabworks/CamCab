@@ -1,4 +1,5 @@
 import type { Finish } from "@/lib/catalogue";
+import { fieldOf, type Field } from "./field";
 import type { GlassSpec } from "./material";
 import type { SurfaceName } from "./surfaces";
 
@@ -30,10 +31,12 @@ export interface Unpacked {
   index: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   shade: Uint8Array<ArrayBuffer>;
   bent: Uint8Array<ArrayBuffer>;
+  /** Only for models that are looked at closely. */
+  field: Field | null;
 }
 
 /** Reads a .cam file. See write() in forge/bake.py for the layout. */
-export async function unpack(file: ArrayBuffer): Promise<Unpacked> {
+export async function unpack(file: ArrayBuffer, close: boolean): Promise<Unpacked> {
   const view = new DataView(file);
   if (view.getUint32(0, false) !== 0x43414d31) throw new Error("Not a camera model");
   const headSize = view.getUint32(4, true);
@@ -45,7 +48,8 @@ export async function unpack(file: ArrayBuffer): Promise<Unpacked> {
     picture(shade).then((grey) => tiles(grey, head.size)),
     picture(bent).then((grey) => tiles(grey, head.size / 2)),
   ]);
-  return { head, ...arrays, shade: shadeMap, bent: bentMap };
+  const parts = { head, ...arrays, shade: shadeMap, bent: bentMap };
+  return { ...parts, field: close ? fieldOf(parts) : null };
 }
 
 async function inflate(data: ArrayBuffer): Promise<Uint8Array> {

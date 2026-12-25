@@ -27,7 +27,7 @@ let running = 0;
 async function download(item: LibraryModel, detail: Detail): Promise<CameraModel> {
   const response = await fetch(`models/${item.id}.${detail}.cam?v=${item[detail]}`);
   if (!response.ok) throw new Error(`${response.status} for ${item.id}`);
-  return openModel(await response.arrayBuffer());
+  return openModel(await response.arrayBuffer(), detail === "hero");
 }
 
 function next() {
@@ -77,6 +77,7 @@ function tidy(latest: string) {
     copy.model?.geometry.dispose();
     copy.model?.bent.dispose();
     copy.model?.shade.dispose();
+    copy.model?.field?.texture.dispose();
     copies.delete(key);
   }
 }

@@ -84,10 +84,11 @@ export const SURFACES = {
   leatherette: { colour: "#111214", rough: 0.335, grain: "fine", tile: 21, bump: 1 },
   /** Older leatherette, smooth with open pores. */
   dimpled: { colour: "#060607", rough: 0.27, metal: 0.22, grain: "dimple", tile: 24, bump: 1 },
-  /** Rough leatherette with upright furrows, as on Pentax. */
+  /** Rough leatherette in level folds, as on the Canonet. */
   bark: { colour: "#121416", rough: 0.34, grain: "bark", tile: 25, bump: 1.1 },
+  /** Rough leatherette with upright furrows, as on Pentax. */
   corded: { colour: "#1f2524", rough: 0.34, grain: "cord", tile: 25, bump: 1.1 },
-  /** Flat covering with thin creases both ways, as on later Leicas. */
+  /** Flat covering with a net of thin raised veins, as on later Leicas. */
   creased: { colour: "#131417", rough: 0.3, grain: "crease", tile: 27, bump: 1.1 },
   /** Coarse leatherette with leaning lumps, as on the Autocord. */
   lumped: { colour: "#302b30", rough: 0.36, grain: "lump", tile: 18.8, bump: 1 },

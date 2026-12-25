@@ -52,8 +52,8 @@ ALONE = np.array([[-1.0, 0, 0], [0, 0, 1], [0, 1, 0]])
 
 
 def build(m):
-    # It stands on the collar around the rear glass
-    at = (0, 7.2, 0)
+    # It stands on the higher part of the collar around the rear glass
+    at = (0, 8.9, 0)
     nikkor(m, at, "y")
     mount(m, at)
 
@@ -408,30 +408,37 @@ def front(lay):
 
 
 def mount(m, at):
+    """The back as measured in the photo of it: the plate, the bayonet, and a black ring with a collar around the glass."""
     lay = Lay(m, np.array(at, float), "y")
     # Silver plate with two fine lines, and the dark gap between it and the skirt
     lay.turn([(21.9, 0), (25.05, 0), (25.1, 0.08), (25.22, 0.08), (25.27, 0), (27.8, 0), (27.85, 0.06), (27.95, 0.06), (28.0, 0), (28.72, 0), (28.75, 0.05), (28.75, 1.8)], "mount", bevel=0, marks=0.5)
     lay.turn([(28.7, 1.6), (30.0, 1.6)], "inner", bevel=0)
     # Bayonet with its three lugs
-    lay.turn([(21.0, -4.2), (21.15, -4.55), (21.8, -4.55), (21.92, -4.4), (21.92, 0.05)], "mount", bevel=0.06, marks=0.5)
-    for a in (180, 60, -60):
-        lay.on(curved(21.7, 23.4, -4.6, -3.1, a, a + 55), "mount")
-    # Black ring with the lever of the aperture in its slot, tube and collar
-    lay.turn([(19.5, -4.2), (21.05, -4.2)], "black", bevel=0, marks=0.1)
-    lay.turn([(17.6, -4.8), (17.6, -6.2), (17.8, -6.35), (19.5, -6.35), (19.65, -6.2), (19.65, -4.1)], "black", bevel=0.08, marks=0.1)
-    lay.on(curved(19.3, 20.15, -7.2, -4.2, -117, 42, 3 if m.hero else 15), "black")
+    lay.turn([(21.5, -4.2), (21.55, -4.5), (21.84, -4.55), (21.92, -4.4), (21.92, 0.05)], "mount", bevel=0.05, marks=0.5)
+    for a0, a1 in ((180, 235), (62, 119.5), (-69, -5)):
+        lay.on(curved(21.7, 23.4, -4.6, -3.1, a0, a1), "mount", shade="atlas")
+    # Black ring with a fine line in it, and the cell of the rear glass, which stands out further
+    lay.turn([(17.8, -4.15), (19.25, -4.15), (19.3, -4.0), (19.4, -4.0), (19.45, -4.25), (21.55, -4.25)], "black", bevel=0, marks=0.1)
+    lay.turn([(17.3, -5.9), (17.38, -6.5), (17.48, -6.6), (17.75, -6.6), (17.85, -6.5), (17.85, -4.1)], "black", bevel=0.04, marks=0.1)
+    # The collar around it leaves a gap at the lever, and is higher on one side
+    step = 3 if m.hero else 15
+    lay.on(curved(18.65, 19.15, -7.5, -4.1, -119.5, 48.5, step), "black", shade="atlas")
+    lay.on(curved(18.65, 19.15, -8.9, -4.1, -178.5, -119.5, step), "black", shade="atlas")
+    # The glass, with the lighter disc that the light through the lens draws on it
+    dome = lambda q0, q1, n: [(17.35 * math.cos(q), -6.35 - 1.9 * math.sin(q)) for q in np.linspace(q0, q1, n)]
+    middle = math.acos(13.4 / 17.35)
+    for profile, zone in ((dome(0, middle, 5), "rear"), (dome(middle, math.pi / 2, 7), "reardisc")):
+        v, n, f = lathe([(r, -z) for r, z in profile], bevel=0, smooth=180, segments=96 if m.hero else 28)
+        lay.on(place((v, n, f), at=(0, 0, 0), axis="-z"), zone)
     if not m.hero:
         return
-    lay.on(curved(19.72, 20.95, -4.24, -4.1, 77, 102), "void")
-    lay.on(curved(20.0, 20.8, -5.4, -4.0, 81, 86), "steel")
+    # The slot in the black ring with the lever of the aperture
+    lay.on(curved(19.45, 20.9, -4.3, -4.1, 70, 96), "void")
+    lay.on(curved(20.15, 20.85, -5.3, -4.0, 73.2, 82.8), "steel")
     down = lambda mesh, x, y, z: place(mesh, at=(x, y, z), axis="-z")
-    for i, a in enumerate((0, 60, 120, 180, 240)):
-        t, turned = math.radians(90 + a), 35 + 47 * i
-        for mesh, high, zone in ((screw(1.88, height=0.12, turn=turned), 0, "steel"), (slit(1.88, 0.12, turned), 0, "inkdark"), (flat(disc2d(2.05, inner=1.8)), 0.03, "inkdark")):
+    for a, turned in ((0, -9), (60, -15), (120, -58), (180, 38), (240, 69)):
+        t = math.radians(90 + a)
+        for mesh, high, zone in ((screw(1.8, height=0.12, turn=turned), 0, "steel"), (slit(1.8, 0.12, turned), 0, "inkdark"), (flat(disc2d(1.97, inner=1.72)), 0.03, "inkdark")):
             lay.on(down(mesh, 26.5 * math.cos(t), 26.5 * math.sin(t), -high), zone)
-    # The slot that takes the pin of the camera
-    lay.on(down(flat(slot2d(3.6, 1.75, 0.85)), 27.1, 0, -0.04), "void")
-    # The glass at the back, with the lighter disc that the light through the lens draws on it
-    for radius, edge, z, zone in ((17.6, 0.0, -4.9, "rear"), (12.4, 0.0, -5.98, "reardisc")):
-        dome = [(radius * math.cos(q), 2.2 * radius / 17.6 * math.sin(q)) for q in np.linspace(edge, math.pi / 2, 8)]
-        lay.on(place(lathe(dome, bevel=0, smooth=180, segments=64), at=(0, 0, z), axis="-z"), zone)
+    # The slot that takes the pin of the camera, open toward the skirt
+    lay.on(down(flat(slot2d(3.8, 1.75, 0.85)), 26.8, -0.3, -0.04), "void")

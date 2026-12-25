@@ -50,4 +50,4 @@ On an iPhone, add CamCab to the Home Screen before you start adding items. Safar
 
 An entry whose name fits a camera in `src/lib/library.ts` is shown as exactly that camera. Any other entry borrows the closest body of its type, without the names on it. Finish and size work on both.
 
-The scene draws only when something moves. Each item is one mesh and one draw call: up to 16,000 triangles on the shelf, and up to 160,000 for the one that is lifted.
+The scene draws only when something moves. Each item is one mesh and one draw call: up to 17,000 triangles on the shelf, and up to 175,000 for the one that is lifted.

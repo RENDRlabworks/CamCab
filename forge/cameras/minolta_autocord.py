@@ -1,8 +1,8 @@
 """
-Minolta Autocord with the Citizen-MVL shutter (1955), black leather and chrome, with the hood closed.
+Minolta Autocord with the Optiper-MVL shutter and the scale in metres, black leather and chrome,
+with the hood closed.
 
-The front is measured from p07. The sides, the back, the base and the hood come from six studio views
-of a slightly later copy (shop-1-1 to shop-1-6), solved together. Both copies share these parts.
+All of it is measured from one copy, in seven studio views that were solved together (shop-1-1 to shop-1-7).
 """
 
 from kit import *
@@ -17,32 +17,30 @@ ZONES = {
     "satin": "aluminium#bab8ba",
     "plate": "chrome-clean#d5d3d7",
     "ring": "aluminium#eeedf0",
+    "band": "aluminium#e6e6e8",
     "bright": "chrome-bright#aeacad",
     "polish": "chrome-bright#d0d1d4",
-    "rim": "chrome-clean#ceced4",
-    "slope": "aluminium#747372",
+    "rim": "chrome-bright#d6d7da",
     "turned": "chrome-turned#c6c6ce",
     "steel": "chrome-clean",
-    "gloss": "enamel-new#110e13",
-    "lacquer": "gloss-black",
+    "gloss": "enamel-deep",
+    "lacquer": "chrome-bright#2c2c2f",
     "black": "enamel-deep#262326",
     "matt": "satin-black",
     "crackle": "plastic#333033",
     "skin": "lumped*0.72#302b30",
     "grain": "lumped*0.72#353235",
     "weave": "enamel-new#211d1f",
-    "funnel": "lens-black#2d2b2a",
+    "funnel": "chrome-bright#232325",
     "face": "lens-black#1b171b",
     "dark": "matte-black",
     "void": "void",
     "hole": "cell#5a3f2a",
-    "slide": "brass#8a7660",
     "smoke": "plastic-smooth#4a4340",
     "card": "enamel-white",
     "ink": "ink-white",
     "inkdark": "ink-black",
     "inkred": "ink-red#a80f1c",
-    "inkgreen": "ink-green#a6e63c",
     "inkcream": "ink-white#d8cf9e",
     "red": "enamel-red#b00f1e",
     "markmaker": "aluminium#dadada",
@@ -68,7 +66,7 @@ FRONT, BACK = 37.3, -37.2
 DECK = 127.0
 BOARD = 51.4  # face of the front box
 PLATE = 60.5  # plate around both lenses
-VIEW, TAKE = (0.0, 94.5), (0.0, 51.9)
+VIEW, TAKE = (0.0, 94.9), (0.0, 52.0)
 # Where the leather is cut away for the clip of the crank, in (z, y)
 CLIP = sg.Polygon([(-20.6, 112.0), (-20.4, 117.4), (-17.0, 120.0), (-11.5, 119.6), (-10.0, 117.0), (-6.5, 106.7), (-7.5, 105.3), (-14, 103.8), (-18.6, 103.2)]).buffer(-2.2, 12).buffer(2.2, 12).simplify(0.02)
 
@@ -102,6 +100,7 @@ def build(m):
 # -- Shapes ----------------------------------------------------------------
 
 mirror = lambda shape: shapely.affinity.scale(shape, -1, 1, origin=(0, 0))
+unary_union = shapely.ops.unary_union
 move = shapely.affinity.translate
 turned = lambda shape, angle: shapely.affinity.rotate(shape, angle, origin=(0, 0))
 rounding = lambda shape, r: shape.buffer(-r, 12).buffer(r, 12)  # rounds the corners that stick out
@@ -289,7 +288,7 @@ def door(m):
     m.add(leather, "grain")
     for x in (-21.8, 21.8):
         m.mesh(place(flat(disc2d(1.25, segments=20), print=False), at=(x, 52.7, BACK - 0.22), axis="-z"), "void", shade="point", seen="hero")
-        m.mesh(place(screw(0.95, height=0.12, turn=30 + x, dome=0.42, width=0.24), at=(x, 52.7, BACK - 0.2), axis="-z"), "slope", shade="point")
+        m.mesh(place(screw(0.95, height=0.12, turn=30 + x, dome=0.42, width=0.24), at=(x, 52.7, BACK - 0.2), axis="-z"), "steel", shade="point")
     # Hinge rod below the front
     m.turn([(1.02, -38.6), (1.02, 38.6)], "satin", at=(0, 3.55, 31.2), axis="x", bevel=0, marks=0.1, segments=20)
 
@@ -380,115 +379,159 @@ def emblem(m, middle):
 
 # -- Name plate ------------------------------------------------------------
 
+# Right half of the bright band and of the casting around it, from the middle of the top to the middle of the bottom.
+# Each row holds a point of the outer edge of the band, one of its inner edge, and the point of the casting's outline that belongs to it.
+BAND = np.array([
+    (0, 141.83, 0, 140.69, 0, 143.5), (5.2, 141.79, 5.1, 140.65, 5.6, 143.5), (10.4, 141.56, 10.2, 140.44, 11.6, 143.5), (14.6, 141.22, 14.3, 140.13, 16.7, 143.5),
+    (17.4, 140.92, 17.0, 139.83, 20.1, 143.5), (20.9, 140.45, 20.3, 139.33, 24.6, 143.5), (24.7, 139.47, 23.8, 138.42, 30.2, 143.5), (27.8, 137.75, 26.7, 137.05, 34.5, 142.3),
+    (29.35, 135.45, 28.15, 135.2, 35.75, 138.4), (29.72, 132.95, 28.5, 132.95, 35.75, 133.0), (28.93, 130.3, 27.75, 130.9, 35.75, 127.5), (26.7, 128.12, 25.4, 128.75, 33.9, 122.5),
+    (22.9, 126.7, 21.6, 127.55, 29.0, 120.6), (18.85, 126.0, 17.6, 126.94, 22.8, 121.1), (15.5, 125.6, 14.5, 126.58, 18.2, 121.7), (13.0, 125.38, 12.2, 126.38, 14.9, 122.1),
+    (9.2, 125.1, 8.7, 126.12, 10.2, 122.5), (5.0, 124.88, 4.8, 125.93, 5.4, 122.8), (0, 124.79, 0, 125.86, 0, 122.9),
+])
+MID, FACE = -0.27, 46.5  # middle of the oval, and the level of the band and the letters
+
 
 def oval(which):
-    """The two edges of the bright band, traced from the front."""
-    outer = [(-12.96, 138.05), (-18.39, 137.82), (-21.59, 137.5), (-24.78, 136.98), (-27.97, 136.2), (-29.57, 135.6), (-30.9, 134.7), (-31.8, 133.6), (-32.37, 132.3), (-32.55, 130.95), (-32.35, 129.5), (-31.75, 128.15), (-30.8, 127.1), (-29.4, 126.25), (-27.6, 125.6), (-24.74, 124.88), (-21.54, 124.42), (-18.34, 124.1), (-15.14, 123.9), (-11.93, 123.8), (-5.5, 123.75), (0, 123.75)]
-    inner = [(-12.95, 136.95), (-18.39, 136.56), (-21.58, 136.2), (-24.78, 135.72), (-27.97, 134.95), (-29.5, 134.25), (-30.62, 133.3), (-31.28, 132.2), (-31.55, 130.95), (-31.4, 129.7), (-30.9, 128.6), (-30.0, 127.65), (-28.7, 126.9), (-26.98, 126.3), (-24.74, 125.82), (-21.54, 125.4), (-18.34, 125.1), (-11.94, 124.8), (-5.5, 124.77), (0, 124.77)]
-    half = outer if which == "outer" else inner
-    top = 138.35 if which == "outer" else 137.25
-    left = [(0, top), (-7, top - 0.08), *half]
-    smooth = PchipInterpolator(np.arange(len(left)), np.array(left))(np.linspace(0, len(left) - 1, 4 * len(left)))
-    return sg.Polygon([*smooth, *[(-x - 0.3, y) for x, y in smooth[::-1]]]).buffer(0)
+    """One of the two edges of the bright band."""
+    half = flowing(BAND[:, :2] if which == "outer" else BAND[:, 2:4], 120)
+    return sg.Polygon([*(half + [MID, 0]), *(half[::-1] * [-1, 1] + [MID, 0])]).buffer(0)
 
 
 def name_housing(m):
-    """A smooth black casting in front of the hood. Its face breaks over into a slanted border, which breaks again into the sides."""
-    x0, top = -0.15, 45.35
-    # Three lines from the middle of the lower edge around the left to the middle of the top: end of the flat face, end of the slanted border, outline
-    face = [(0, 122.9), (-10, 122.9), (-20, 123.0), (-25.5, 123.35), (-28.5, 123.95), (-30.6, 124.95), (-32.2, 126.25), (-33.4, 127.9), (-34.1, 129.8), (-34.35, 132), (-34.35, 136), (-34.32, 139.5), (-34.05, 140.2), (-33.3, 140.35), (-20, 140.35), (0, 140.35)]
-    fold = [(0, 121.6), (-10, 121.6), (-20, 121.55), (-26.2, 121.6), (-29.6, 122.1), (-32.0, 123.2), (-33.9, 124.75), (-35.3, 126.7), (-36.2, 129.2), (-36.45, 132), (-36.45, 136), (-36.25, 138.6), (-35.15, 140.15), (-33.8, 140.95), (-20, 141.1), (0, 141.1)]
-    edge = [(0, 121.45), (-9.5, 121.3), (-18.5, 120.2), (-25.5, 119.05), (-29.6, 118.45), (-32.6, 118.6), (-34.6, 119.9), (-35.9, 121.7), (-36.5, 124.2), (-36.7, 128), (-36.7, 134), (-36.55, 138.7), (-35.6, 140.1), (-34.7, 141.3), (-20, 141.6), (0, 141.6)]
-    count = 60 if m.hero else 14
+    """A glossy black casting in front of the hood. From the oval its face falls outward in three soft steps, which close up along the top and the bottom."""
+    count, foot = 76 if m.hero else 14, FACE - 0.75
+    ends = rounding(sg.box(-35.75, 100, 35.75, 143.5), 4.4).intersection(rounding(sg.box(-35.75, 120.6, 35.75, 170), 6.4))
+    ends = rounding(ends.difference(sg.Point(0, 122.9 - 148).buffer(148, 512)), 3)
+    around = np.array(ends.exterior.coords)
+    top, low = sg.Point(0, 143.5), sg.Point(0, 122.9)
+    line = sg.LineString([tuple(p) for p in sorted((p for p in around if p[0] >= 0), key=lambda p: -math.atan2(p[1] - 132, p[0]))])
+    line = sg.LineString([top, *line.coords, low])
+    at = np.linspace(0, len(BAND) - 1, count)
+    spots = np.maximum.accumulate([line.project(sg.Point(p)) for p in BAND[:, 4:]])
+    spots[0], spots[-1] = 0, line.length
+    rim = np.array([line.interpolate(d).coords[0] for d in PchipInterpolator(np.arange(len(BAND)), spots)(at)])
+    inner = flowing(BAND[:, :2], count)
+    deep = PchipInterpolator(np.arange(len(BAND)), foot - np.array([44.6, 44.6, 44.5, 44.3, 44.1, 43.8, 43.3, 42.9, 42.8, 42.8, 42.8, 42.6, 42.4, 42.0, 41.6, 41.4, 41.2, 41.0, 41.0]))(at)
 
-    def line(points, z):
-        half = flowing(np.column_stack([points, z]), count)
-        other = half[::-1][1:-1] * [-1, 1, 1] + [2 * x0, 0, 0]
+    def loop(xy, z, shift):
+        half = np.column_stack([xy + [shift, 0], z])
+        other = np.column_stack([xy * [-1, 1] + [shift, 0], z])[::-1][1:-1]
         return np.vstack([half, other])[::-1]
 
-    rings = [line(face, [top] * 16), line(fold, [43.9, 43.9, 43.8, 43.5, 43.1, 42.6, 42.0, 41.4, 41.0, 40.9, 40.9, 41.4, 43.0, 44.6, 45.0, 45.0]), line(edge, [39.6] * 11 + [39.8, 40.8, 43.0, 44.0, 44.0])]
-    a, b, c = rings
-    back = np.column_stack([c[:, :2], np.where(c[:, 1] > 131.3, 38.6, 36.8)])
-    if m.hero:
-        border = [a + (b - a) * [t, t, 0.45 * t + 0.55 * t * t] for t in (0, 0.25, 0.5, 0.75, 0.9)]
-        near = lambda p, q, far: p + (q - p) * np.minimum(far / np.maximum(np.linalg.norm(q - p, axis=1, keepdims=True), 1e-6), 0.3)
-        loops = [*border, near(b, border[-1], 0.13) - [0, 0, 0.02], near(b, c, 0.13), near(b, c, 0.3), (b + c) / 2, c, back]
-    else:
-        loops = [a, b, c, back]
-    m.mesh(loft(loops), "lacquer")
+    def between(t, fall):
+        return loop(inner + (rim - inner) * t, foot - deep * fall, MID * (1 - t))
+
+    def beyond(out, back):
+        # The outline grows toward the back, but the top stays level
+        up = np.where(rim[:, 1] > 132, 0.12, 1.0)
+        return np.column_stack([rim[:, 0] * (1 + out / 35.75), 132 + (rim[:, 1] - 132) * (1 + out * up / 11.0)]), back
+
+    steps, wide = (0.1, 0.275, 0.47), 0.042
+    ease = lambda q: q * q * (3 - 2 * q)
+
+    def fall(t):
+        """How far the face has come down: three rounded steps, and an even slope beyond them."""
+        return 0.1 * min(max(t, 0) / 0.5, 1) + 0.2 * sum(ease(min(max((t - c) / (2 * wide) + 0.5, 0), 1)) for c in steps) + 0.3 * max(0, t - 0.5) / 0.5
+
+    ways = [-0.04, *[c + wide * q for c in steps for q in (-1, -0.6, -0.2, 0.2, 0.6, 1)], 0.6, 0.75, 0.9, 0.97, 1.0]
+    falls = [(t, fall(t)) for t in ways]
+    if not m.hero:
+        falls = [(-0.04, 0), (0.2, 0.27), (0.5, 0.7), (1.0, 1.0)]
+    loops = [between(*q) for q in falls]
+    level = foot - deep
+    rest = [(0.13, level - 0.1), (0.24, level - 0.32), (0.75, np.full(count, 39.3))] if m.hero else [(0.75, np.full(count, 39.3))]
+    for out, back in rest:
+        loops.append(loop(*beyond(out, back), 0))
+    edge = loops[-1][:, :2]
+    loops.append(np.column_stack([edge, np.where(edge[:, 1] > 131.3, 38.6, 36.8)]))
+    m.mesh(loft(loops, 75), "lacquer")
     # It is wider than the hood, so its back shows beside it
-    rear = sg.Polygon(c[:, :2]).buffer(-0.02).intersection(sg.box(-50, 131, 50, 150)).simplify(0.02)
-    rim = rear.difference(rear.buffer(-1.0))
-    m.mesh(place(flat(mirror(rough(m, rim)), print=False), at=(0, 0, 38.62), axis="-z"), "lacquer")
+    rear = sg.Polygon(edge).buffer(-0.02).intersection(sg.box(-50, 131, 50, 150)).simplify(0.02)
+    m.mesh(place(flat(mirror(rough(m, rear.difference(rear.buffer(-1.0)))), print=False), at=(0, 0, 38.62), axis="-z"), "lacquer")
     m.mesh(place(flat(mirror(rough(m, rear.buffer(-0.9))), print=False), at=(0, 0, 39.4), axis="-z"), "dark")
-    m.add(block(-36.55, 36.25, 125.9, 131.3, 36.82, 39.5), "gloss")
-    # Face, with two steps that follow the oval and the field for the maker's name
-    flat_face = sg.Polygon(a[:, :2]).buffer(0)
-    outer, inner = oval("outer"), oval("inner")
-    middle = inner.buffer(0.4)
-    m.mesh(place(flat(rough(m, flat_face.difference(middle)), print=False), at=(0, 0, top)), "lacquer")
-    plate = sg.box(-12.75, 135.05, 12.2, 139.95)
-    if m.hero:
-        for grow, more, high in ((1.38, 0.17, 0.16), (0.7, 0.0, 0.34)):
-            step = outer.buffer(grow, 12).union(plate.buffer(more)).intersection(flat_face.buffer(-0.08)).difference(middle.difference(plate))
-            m.mesh(place(slab(step.simplify(0.015), high, edge=0.15, steps=2), at=(0, 0, top)), "lacquer")
-    else:
-        m.mesh(place(slab(plate, 0.34, edge=0.12, steps=1), at=(0, 0, top)), "lacquer")
-    m.mesh(place(flat(rough(m, inner.buffer(0.45)), print=False), at=(0, 0, top + 0.02)), "weave")
-    # The band is open at the top
-    band = outer.difference(inner).difference(sg.box(-12.85, 134, 12.45, 145))
-    band = rounding(band.simplify(0.01), 0.2).simplify(0.012)
-    m.mesh(place(slab(rough(m, band), 0.8, edge=0.22, steps=2), at=(0, 0, top)), "satin", shade="point")
+    m.add(block(-36.3, 36.3, 125.9, 131.3, 36.82, 39.5), "gloss")
+    # The band and the letters stand on a sunk ground with a net of fine ridges
+    outer, inside = oval("outer"), oval("inner")
+    m.mesh(place(flat(rough(m, inside.buffer(0.2)), print=False), at=(0, 0, foot - 0.4)), "weave")
+    band = outer.difference(inside).simplify(0.008)
+    m.mesh(place(slab(rough(m, band), 0.16, edge=0.07, steps=1), at=(0, 0, FACE - 0.16)), "band", shade="point")
+    m.mesh(casting(rough(m, band), [(foot - 0.35, 0), (FACE - 0.1, 0)], 50), "weave", shade="point")
     model, maker = letters()
     if m.hero:
-        m.mesh(place(bricks(inner.difference(plate).difference(model.buffer(-0.35))), at=(0, 0, top + 0.03)), "weave", shade="point")
-    m.mesh(place(slab(model.simplify(0.014), 0.75, edge=0.2, steps=2) if m.hero else flat(model.simplify(0.12), print=False), at=(0, 0, top + (0.05 if m.hero else 0.6))), "markmodel", shade="point")
-    m.mesh(place(slab(maker.simplify(0.016), 0.5, edge=0.15, steps=2) if m.hero else flat(maker.simplify(0.12), print=False), at=(0, 0, top + (0.32 if m.hero else 0.5))), "markmaker", shade="point")
+        m.mesh(place(net(inside.buffer(-0.5).difference(unary_union([model, maker]).buffer(0.42))), at=(0, 0, foot - 0.42)), "weave", shade="point")
+    for word, zone in ((model.simplify(0.012), "markmodel"), (maker.simplify(0.012), "markmaker")):
+        if m.hero:
+            m.mesh(casting(word, [(foot - 0.35, 0), (FACE - 0.1, 0)], 50), "weave", shade="point")
+        m.mesh(place(slab(word, 0.16, edge=0.07, steps=1) if m.hero else flat(word.simplify(0.12), print=False), at=(0, 0, FACE - (0.16 if m.hero else 0.1))), zone, shade="point")
+    if not m.hero:
+        return
     # Number, in a sunk field on top
-    m.mesh(label(slot2d(17.0, 2.3), (0, 141.6, 42.4), "y"), "void", shade="point")
-    m.mesh(label(slot2d(16.6, 1.95), (0, 141.61, 42.4), "y"), "black", shade="point")
-    m.mesh(label(fitted("No.283067", 1.35, 0.17, 11.6), (0, 141.65, 42.4), "y", turn=180), "inkmodel", shade="point")
+    x, y, z = -0.6, 143.52, 43.0
+    m.mesh(label(slot2d(18.6, 2.6), (x, y, z), "y"), "void", shade="point")
+    m.mesh(label(slot2d(18.2, 2.2), (x, y + 0.01, z), "y"), "black", shade="point")
+    number = [(engraved("N", 1.55, 0.2, width=0.95), 0.0, 0.0), (engraved("o", 1.35, 0.17), 1.5, 0.35)]
+    number += [(engraved(c, 1.55, 0.2, width=0.95), 3.2 + 1.55 * k, 0.0) for k, c in enumerate("283067")]
+    number = unary_union([move(shape, u - 5.6, v) for shape, u, v in number])
+    m.mesh(label(number, (x, y + 0.05, z), "y", turn=180), "inkmodel", shade="point")
 
 
-def bricks(field, wide=1.61, high=0.47, rise=0.2):
-    """The pressed pattern behind the name: rows of small hip roofs with gaps as wide as themselves, every other row shifted."""
+def net(field, step=0.863, rise=0.42, reach=2.6):
+    """The pressed ground behind the name: two sets of rounded ridges that cross, with small pits between them."""
     x0, y0, x1, y1 = field.bounds
-    spots = [(x0 + (i + 0.5 * (j % 2)) * wide, y0 + j * high) for j in range(int((y1 - y0) / high) + 2) for i in range(int((x1 - x0) / wide) + 2)]
-    inside = field.buffer(-0.1)
-    shapely.prepare(inside)
-    spots = np.array([p for p in spots if inside.contains(sg.Point(p))])
-    a, b, c = wide / 4 + 0.02, high / 2 + 0.01, wide / 4 - 0.17
-    p = np.array([[-a, -b, 0], [a, -b, 0], [a, b, 0], [-a, b, 0], [-c, 0, rise], [c, 0, rise]])
-    faces = p[[[0, 1, 5], [0, 5, 4], [2, 3, 4], [2, 4, 5], [1, 2, 5], [3, 0, 4]]]
-    n = np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0])
-    n /= np.linalg.norm(n, axis=1, keepdims=True)
-    v = (faces.reshape(1, -1, 3) + np.column_stack([spots, np.zeros(len(spots))])[:, None]).reshape(-1, 3)
-    return v, np.tile(np.repeat(n, 3, 0), (len(spots), 1)), np.arange(len(v)).reshape(-1, 3)
+    across = np.array([(-0.5, 0.0, 1.3), (-0.19, 0.8, 0.75), (0.0, 1.0, 0.0), (0.19, 0.8, -0.75), (0.5, 0.0, -1.3)])  # place, height and slope over one ridge
+    vs, ns, fs, base = [], [], [], 0
+    for d in (np.array([1.0, 1.0]) / math.sqrt(2), np.array([1.0, -1.0]) / math.sqrt(2)):
+        n = np.array([-d[1], d[0]])
+        reachable = [float(np.dot(c, n)) for c in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))]
+        for k in range(math.floor(min(reachable) / step), math.ceil(max(reachable) / step) + 1):
+            middle = np.array([(x0 + x1) / 2, (y0 + y1) / 2])
+            start = middle + n * (k * step - middle @ n)
+            cut = field.intersection(sg.LineString([start - d * 100, start + d * 100]))
+            for piece in getattr(cut, "geoms", [cut]):
+                if piece.is_empty or piece.length < 0.35:
+                    continue
+                a, b = np.array(piece.coords[0]), np.array(piece.coords[-1])
+                parts = max(1, round(piece.length / reach))
+                for i in range(parts + 1):
+                    p = a + (b - a) * i / parts
+                    for u, h, s in across:
+                        vs.append([*(p + n * u * step), h * rise])
+                        normal = np.array([*(-n * s), 1.0])
+                        ns.append(normal / np.linalg.norm(normal))
+                for i in range(parts):
+                    for j in range(4):
+                        q = base + 5 * i + j
+                        fs += [[q, q + 1, q + 6], [q, q + 6, q + 5]]
+                base += 5 * (parts + 1)
+    v, n, f = np.array(vs), np.array(ns), np.array(fs)
+    face = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    f[face[:, 2] < 0] = f[face[:, 2] < 0][:, [0, 2, 1]]
+    return v, n, f
 
 
 def letters():
-    arc = lambda cx, cy, r, a, b, n=20: [(cx + r * math.cos(t), cy + r * math.sin(t)) for t in np.radians(np.linspace(a, b, n))]
+    """Both names, traced from the front. They were cut with a round tool."""
+    round_ = lambda cx, cy, a, b, t0=0, t1=360, n=48: [(cx + a * math.cos(t), cy + b * math.sin(t)) for t in np.radians(np.linspace(t0, t1, n))]
+    mirrored = lambda points, x: [*points, *[(2 * x - u, v) for u, v in points[-2::-1]]]
     model = [
-        [(-26.15, 128.52), *arc(-23.32, 132.42, 0.98, 155.8, 24.2, 14), (-20.47, 128.52)], [(-25.3, 129.95), (-21.3, 129.95)],
-        [(-18.82, 133.15), *arc(-17.22, 130.22, 1.6, 180, 270, 9), *arc(-16.01, 130.22, 1.6, 270, 360, 9), (-14.41, 133.15)],
-        [(-12.48, 133.2), (-8.72, 133.2)], [(-10.72, 133.2), (-10.72, 128.56)],
-        arc(-4.31, 130.96, 2.73, 0, 360, 56),
-        arc(3.15, 131.0, 2.74, 47, 313, 44),
-        arc(9.85, 131.01, 2.73, 0, 360, 56),
-        [(15.0, 128.55), (15.0, 133.42), *arc(17.65, 131.92, 1.5, 90, -90, 15), (15.0, 130.42)], [(16.7, 130.42), (18.95, 128.55)],
-        [(21.43, 128.82), (21.43, 133.44), *arc(23.48, 131.13, 2.31, 90, -90, 22), (21.43, 128.82)],
+        flowing(mirrored([(-21.61, 128.85), (-20.92, 131.42), (-20.72, 132.11), (-20.42, 132.69), (-20.04, 133.01), (-19.69, 133.13)], -19.69), 41), [(-21.15, 130.24), (-18.2, 130.24)],
+        [(-16.04, 133.01), *round_(-14.79, 129.99, 1.25, 1.25, 180, 270, 9), *round_(-13.42, 129.99, 1.25, 1.25, 270, 360, 9), (-12.17, 133.01)],
+        [(-10.28, 133.11), (-6.97, 133.11)], [(-8.5, 133.11), (-8.5, 128.83)],
+        round_(-3.36, 130.93, 1.96, 2.2), round_(2.47, 130.92, 2.0, 2.22, 34, 326, 40), round_(7.76, 130.93, 1.95, 2.2),
+        [(11.56, 128.88), (11.56, 132.9), (11.62, 133.09), (11.75, 133.15), *round_(13.86, 132.02, 1.52, 1.13, 90, -60, 15), (14.3, 130.95), (13.4, 130.9), (11.56, 130.9)],
+        [(13.4, 130.9), (14.1, 130.72), (14.75, 130.25), (15.15, 129.6), (15.43, 128.88)],
+        [(17.44, 128.76), (17.44, 133.11), *round_(19.14, 130.93, 2.24, 2.17, 90, -90, 24), (17.44, 128.76)],
     ]
     maker = [
-        [(-8.94, 137.75), (-8.94, 136.3)], [*arc(-8.05, 137.2, 0.88, 160, 0, 9), (-7.17, 136.3)], [*arc(-6.35, 137.2, 0.84, 170, 0, 9), (-5.51, 136.3)],
-        [(-4.5, 137.8), (-4.5, 136.3)], [(-4.5, 139.12), (-4.5, 139.16)],
-        [(-3.25, 137.8), (-3.25, 136.3)], [*arc(-2.3, 137.1, 0.95, 165, 0, 11), (-1.35, 136.3)],
-        [(0.72 + 1.1 * math.cos(t), 137.22 + 0.93 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 28)],
-        [(2.96, 139.5), (2.96, 136.35)],
-        [(4.25, 139.5), (4.25, 136.35)], [(3.65, 137.92), (4.8, 137.92)],
-        [(6.8 + 1.18 * math.cos(t), 137.22 + 0.93 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 28)], [(8.02, 138.05), (8.12, 137.0), (8.72, 136.38)],
+        [(-12.81, 136.0), (-12.81, 138.92), (-12.68, 139.22), (-12.36, 139.32), (-11.92, 139.22), (-10.6, 138.18), (-9.28, 139.19), (-8.86, 139.32), (-8.55, 139.22), (-8.43, 138.92), (-8.43, 136.0)],
+        [(-6.15, 138.15), (-6.15, 136.0)],
+        [(-4.01, 138.2), (-4.01, 136.0)], flowing([(-4.01, 137.3), (-3.6, 137.85), (-3.1, 138.2), (-2.6, 138.28), (-2.05, 138.05), (-1.7, 137.5), (-1.57, 136.8), (-1.57, 136.0)], 22),
+        round_(1.22, 137.1, 1.23, 1.19), [(4.18, 139.47), (4.18, 136.0)],
+        flowing([(6.51, 139.4), (6.51, 136.9), (6.62, 136.35), (6.95, 136.0), (7.42, 135.96)], 13), [(5.67, 138.29), (7.43, 138.29)],
+        round_(10.25, 137.1, 1.14, 1.2), flowing([(11.61, 138.36), (11.61, 136.6), (11.78, 136.2), (12.19, 135.89)], 12),
     ]
-    draw = lambda lines, w: shapely.ops.unary_union([sg.LineString(p).buffer(w / 2, 6) for p in lines])
-    return draw(model, 1.05), draw(maker, 0.68)
+    draw = lambda lines, w: unary_union([sg.LineString(p).buffer(w / 2, 6) for p in lines])
+    return draw(model, 0.88), draw(maker, 0.79).union(sg.Point(-6.26, 139.36).buffer(0.5, 10))
 
 
 # -- Front -----------------------------------------------------------------
@@ -602,12 +645,12 @@ def circle(x, y, r, a, b, steps=24):
 def box_line():
     """Outer edge of the chrome border at the face of the front box."""
     low = circle(0, 73.67, 54.68, -90, -57.5, 16)
-    return both([*low, (31.0, 28.5), (32.3, 28.75), (33.3, 29.3), (34.05, 30.5), (34.45, 32.5), (34.6, 36), (34.6, 107), (34.35, 108.5), (33.6, 109.8), (32.1, 111.0), (30, 111.9), (28, 112.55), (24, 113.8), (20, 114.8), (16, 115.6), (12.5, 116.17), (6.5, 116.75), (0, 116.95)])
+    return both([*low, (31.0, 28.5), (32.3, 28.75), (33.3, 29.3), (34.05, 30.5), (34.45, 32.5), (34.6, 36), (34.25, 107.2), (34.0, 108.8), (33.3, 110.1), (31.9, 111.35), (29.9, 112.3), (27.9, 112.95), (24, 114.2), (20, 115.2), (16, 116.02), (12.5, 116.6), (6.5, 117.2), (0, 117.4)])
 
 
 def leather_line():
     """The leather inside that border. It makes room for the release and the flash socket."""
-    inner = both([(33.25, 10), (33.25, 106), (33.0, 107.6), (32, 109.25), (30, 110.5), (28, 111.2), (24, 112.44), (20, 113.46), (16, 114.27), (12.5, 114.85), (6.5, 115.4), (0, 115.6)])
+    inner = both([(33.25, 10), (33.25, 36), (32.9, 106.4), (32.65, 108.1), (31.7, 109.75), (29.7, 111.0), (27.7, 111.7), (23.8, 112.95), (19.9, 113.95), (15.9, 114.77), (12.4, 115.35), (6.5, 115.95), (0, 116.15)])
     field = inner.intersection(sg.Point(-0.1, 72.83).buffer(52.61, 48).union(sg.box(-50, 60, 50, 130)))
     field = field.difference(sg.Point(28.7, 34.5).buffer(5.95, 16)).difference(sg.Point(-28.9, 34.6).buffer(6.5, 16))
     return rounding(field.difference(sg.box(28.7, 10, 50, 39.7)).difference(sg.box(-50, 10, -28.9, 39.7)), 0.7)
@@ -623,7 +666,7 @@ def front_box(m):
     patch = outline.intersection(sg.box(-14, 100, 14, 130)).buffer(-0.45)
     lay(m, patch, BOARD - 0.24, "gloss", lift=0)
     # Border and leather
-    cut = sg.box(-12.35, 100, 11.7, 130)
+    cut = sg.box(-12.0, 100, 11.7, 130)
     border = outline.difference(field.buffer(0.02)).buffer(-0.05).difference(cut)
     border = border.buffer(-0.42, 8).buffer(0.42, 8)
     m.mesh(place(slab(rough(m, border.simplify(0.01), 0.3), 0.55, edge=0.14, steps=2), at=(0, 0, BOARD - 0.55)), "satin")
@@ -642,34 +685,39 @@ def recess():
 
 def focus(m):
     """The scale below the front box, and the knob that moves it."""
-    z = 37.8
-    border = sg.Point(0.04, 73.29).buffer(57.97, 64)
+    z = 37.4
+    disc = sg.Point(-0.12, 52.4).buffer(42.5, 64)
     under = sg.Point(0, 73.6).buffer(52.5, 48)
-    silver = rounding(border.intersection(sg.box(-33.78, 10, 33.76, 31)), 1.1).difference(under)
-    m.mesh(place(slab(rough(m, silver.simplify(0.008)), 1.0, edge=0.16, steps=2), at=(0, 0, z - 1.0)), "ring")
-    black = sg.Point(-0.12, 52.4).buffer(42.5, 64).difference(border.buffer(0.03)).intersection(sg.box(-33, 5, 33, 26))
-    wall(m, black.simplify(0.008), [(z - 1.3, 0), (z - 0.75, 0), (z - 0.4, 0.3), (z - 0.05, 0.85)], "gloss")
-    lay(m, silver.buffer(0.09).difference(silver.buffer(-0.04)).intersection(sg.box(-31.2, 5, 31.2, 23.9)), z, "inkdark", 0.012, seen="hero")
-    on = lambda text, x, y, size, stroke, zone, tilt, wide=1.0, gap=0.17: lay(m, move(turned(engraved(text, size, stroke, spacing=gap, width=wide), tilt), x, y), z, zone)
-    feet = {"30": (-24.78, 19.54), "15": (-19.07, 17.09), "12": (-16.33, 15.96), "10": (-13.36, 15.17), "8": (-9.22, 14.12), "7": (-5.86, 13.73), "6": (-1.42, 13.5), "5": (5.11, 13.62), "4.5": (9.67, 14.32), "4": (15.26, 15.64), "3.5": (23.04, 18.62), "ft": (26.17, 20.22)}
-    for text, (x, y) in feet.items():
-        on(text, x, y, 1.85, 0.36 if x < -12 else 0.4, "inkgreen", 0.65 * math.degrees(math.atan(x / 52)), 0.86 if -20 < x < -12 else 1.05, 0.08 if "." in text else 0.14)
-    metres = {"∞": (-27.89, 23.58), "10": (-23.23, 20.88), "5": (-18.8, 19.32), "4": (-16.37, 18.63), "3": (-12.29, 17.55), "2.5": (-9.07, 16.71), "2": (-3.68, 16.27), "1.7": (1.18, 16.17), "1.5": (5.66, 16.41), "1.3": (11.62, 17.28), "1.2": (15.39, 18.34), "1.1": (19.58, 19.58), "1": (25.51, 22.06)}
-    for text, (x, y) in metres.items():
-        tilt = math.atan((x - 0.05) / 57)
-        on(text, x - math.sin(tilt), y + math.cos(tilt), 2.0, 0.24, "inkdark", math.degrees(tilt), 1.05)
-    # Knob, with the red index behind it
+    plate = rounding(disc.intersection(sg.box(-33.5, 5, 34.2, 29.6)), 0.5).difference(under)
+    m.mesh(place(slab(rough(m, plate.simplify(0.008)), 1.25, edge=0.16, steps=2), at=(0, 0, z - 1.25)), "ring")
+    spot = lambda a, r: (r * math.sin(math.radians(a)), 66.5 - r * math.cos(math.radians(a)))
+    figures = {"∞": -34.4, "10": -28.9, "6": -24.4, "4": -19.7, "3": -14.55, "2.5": -9.75, "2": -3.6, "1.7": 1.8, "1.5": 7.05, "1.3": 14.0, "1.2": 18.8, "1.1": 25.0, "1": 32.2}
+    low = sg.Point(-0.12, 52.4).buffer(41.88, 64).difference(sg.Point(0, 66.5).buffer(52.3, 64)).intersection(sg.box(-26.9, 5, 26.6, 30))
+    low = rounding(low, 0.35)
+    if m.hero:
+        marks = [sg.LineString([spot(a, 51.75), spot(a, 52.6)]).buffer(0.17, 2) for a in list(figures.values())[1:-1]]
+        low = unary_union([low, *marks])
+    m.mesh(place(flat(rough(m, low.simplify(0.008)), print=False), at=(0, 0, z + 0.03)), "gloss", shade="point")
+    lay(m, sg.Point(27.8, 22.1).buffer(0.26, 6).union(move(turned(slot2d(0.75, 1.7), -28), -30.3, 27.0)), z, "inkdark", seen="hero")
+    for text, a in figures.items():
+        shape = engraved(text, 1.5, 0.21, spacing=0.13 if "." in text else 0.2, width=0.98)
+        lay(m, move(turned(shape, a), *spot(a, 50.05)), z, "inkred" if text == "6" else "inkdark")
+    word = fitted("meter", 2.5, 0.52, 10.9, 1.05)
+    m.mesh(place(ring_text(word, 40.95, 0, at_angle=270.3, outward=False), at=(-0.12, 52.4, z + 0.03)), "ink", shade="point")
+    # Knob, with the red index behind it and a wire that points at the figures
     at = (-31.2, 19.3, 0)
     milled(m, [(3.1, 37.2), (3.1, 38.4), (3.45, 38.5)], [(3.45, 38.5), (3.6, 38.75), (3.6, 50.55), (3.4, 50.95)], [(3.4, 50.95), (3.02, 51.05), (2.95, 50.98), (0, 50.98)], "satin", (40, 0.36, "v"), at=at, marks=0.9)
-    red = sg.Polygon([(-30.95, 24.2), (-33.1, 22.4), (-31, 21), (-30.75, 22.6)])
-    m.mesh(place(slab(red, 0.4, edge=0.08, steps=1), at=(0, 0, 39.7)), "red", shade="point")
-    tip = sg.Polygon([(-28.3, 24.15), (-29.5, 23.35), (-31.2, 21.8), (-29.0, 20.6), (-28.75, 22.4)])
-    m.mesh(place(slab(tip, 0.4, edge=0.1, steps=1), at=(0, 0, 39.9)), "trim", shade="point")
+    red = sg.Polygon([(-31.7, 24.2), (-33.1, 22.9), (-31.8, 21.2), (-30.0, 22.4)])
+    m.mesh(place(slab(red, 0.4, edge=0.08, steps=1), at=(0, 0, 38.0)), "red", shade="point")
+    m.mesh(place(slab(sg.LineString([(-29.1, 24.95), (-30.4, 22.4)]).buffer(0.12, 2), 0.2, edge=0.04, steps=1), at=(0, 0, 38.2)), "matt", shade="point", seen="hero")
+    # Eye at the right end
+    spin(m, [(1.15, z - 0.1), (1.15, z + 0.12), (0.95, z + 0.2), (0.75, z + 0.1), (0.7, z - 0.4)], "trim", at=(32.0, 27.9, 0), segments=24, seen="hero")
+    m.turn([(0.75, z + 0.05), (0, z + 0.05)], "void", at=(32.0, 27.9, 0), bevel=0, segments=18, seen="hero")
 
 
 def eight(grow=0.0):
     """Outline of the plate that carries both lenses."""
-    a, b = sg.Point(*VIEW).buffer(20.05, 30), sg.Point(*TAKE).buffer(23.85, 34)
+    a, b = sg.Point(*VIEW).buffer(20.05, 30), sg.Point(*TAKE).buffer(23.95, 34)
     return hollows(a.union(b), 9.3).buffer(grow, 20)
 
 
@@ -690,30 +738,36 @@ def shroud(m):
         wall(m, outline, [(BOARD - 0.4, 0), (57.0, 0)], "lacquer", lid=False, smooth=40)
         wall(m, slotted, [(56.98, 0), (58.42, 0)], "lacquer", lid=False, smooth=40)
         m.mesh(place(flat(outline.difference(slotted.buffer(-0.02)), print=False), at=(0, 0, 57.0)), "matt")
-        wall(m, outline, [(58.4, 0), *curl(59.3, 0.9, 0.0, 1)[:1], *curl(59.3, 0.9, 0.0, 3)[1:]], "lacquer", lid=False, smooth=40)
+        wall(m, outline, [(58.4, 0), (58.75, 0), *curl(59.4, 0.62, 0.0, 4)[1:]], "lacquer", lid=False, smooth=40)
     else:
-        wall(m, outline, [(BOARD - 0.4, 0), (59.3, 0.6)], "lacquer", lid=False)
+        wall(m, outline, [(BOARD - 0.4, 0), (59.4, 0.6)], "lacquer", lid=False)
     # Inside its rim a narrow step runs around the bright plate
-    inner = eight(0.65).simplify(0.006)
-    m.mesh(place(flat(rough(m, outline.buffer(-0.89 if m.hero else -0.3).difference(inner.buffer(-0.1))), print=False), at=(0, 0, 59.3)), "lacquer")
-    wall(m, inner, [(59.25, 0), (59.8, 0), *curl(60.05, 0.22, 0.0, 2), (60.05, 0.75)], "lacquer", lid=False, smooth=40)
-    # Hump that covers the synchroniser, on the side of the crank
+    inner = eight(0.7).simplify(0.006)
+    m.mesh(place(flat(rough(m, outline.buffer(-0.61 if m.hero else -0.3).difference(inner.buffer(-0.1))), print=False), at=(0, 0, 59.4)), "lacquer")
+    wall(m, inner, [(59.35, 0), (59.85, 0), *curl(60.15, 0.25, 0.0, 2), (60.15, 0.8)], "lacquer", lid=False, smooth=40)
+    # Hump that covers the synchroniser, on the side of the crank, in two rounded layers
     left = PchipInterpolator(np.arange(12), np.array([(-12.6, 75.7), (-15.6, 75.2), (-19.2, 74.1), (-23.0, 72.35), (-26.6, 69.9), (-29.6, 67.4), (-31.35, 64.3), (-32.2, 59.9), (-31.95, 56.0), (-31.0, 52.6), (-29.4, 49.9), (-26.9, 47.7)]))(np.linspace(0, 11, 54))
-    ear = sg.Polygon([*left, (-15, 52), (-12, 66)]).buffer(0).difference(outline.buffer(-2.2))
-    ear = max(getattr(ear, "geoms", [ear]), key=lambda g: g.area)
-    wall(m, rounding(ear, 0.25).simplify(0.006), [(BOARD - 0.4, 0), (52.6, 0), *curl(54.3, 1.7, 0.0, 4)], "lacquer", smooth=40)
+    whole = sg.Polygon([*left, (-15, 52), (-12, 66)]).buffer(0)
+    largest = lambda shape: max(getattr(shape, "geoms", [shape]), key=lambda g: g.area)
+    for inset, levels in ((0.0, [(BOARD - 0.4, 0), (52.0, 0), *curl(53.7, 1.5, 0.0, 4)]), (2.35, [(53.0, 0), (54.6, 0), *curl(55.6, 0.95, 0.0, 3)])):
+        ear = largest(whole.buffer(-inset, 12).difference(outline.buffer(-2.2)))
+        wall(m, rounding(ear, 0.25).simplify(0.006), levels, "lacquer", smooth=40)
+    if m.hero:
+        # A lower ledge runs around the lens from there to the lever on the right
+        ledge = move(sector(24.5, 27.75, 196, 352, 90), *TAKE)
+        wall(m, ledge, [(BOARD - 0.4, 0), (54.1, 0), *curl(54.8, 0.65, 0.0, 3)], "lacquer", smooth=40)
 
 
 def display(m):
     """Speed and aperture are read from above, in small windows in the roof."""
     top = 116.46
     cap = roof_line().buffer(0.05).intersection(sg.box(-11, 114.9, 11, top))
-    roof = face_on(cap, 50.6, 59.33)
+    roof = face_on(cap, 50.6, 59.43)
     windows = [(-1.45, 6.45, 56.1, 58.95), (-5.6, -1.35, 51.4, 54.6)]
     if m.hero:
-        slants = [e for e in roof.edges() if e.center().Z > 59.3 and 8.45 < abs(e.center().X) < 10.9 and e.center().Y > 115.0]
+        slants = [e for e in roof.edges() if e.center().Z > 59.4 and 8.45 < abs(e.center().X) < 10.9 and e.center().Y > 115.0]
         roof = soft(roof, slants, 1.2)
-        roof = soft(roof, [e for e in roof.edges() if e.center().Z > 59.3 and e.center().Y > top - 0.02], 0.12)
+        roof = soft(roof, [e for e in roof.edges() if e.center().Z > 59.4 and e.center().Y > top - 0.02], 0.12)
         for x0, x1, z0, z1 in windows:
             roof -= block(x0, x1, top - 0.8, top + 1, z0, z1)
     m.add(roof, "lacquer")
@@ -722,18 +776,18 @@ def display(m):
     for x0, x1, z0, z1 in windows:
         m.mesh(place(flat(sg.box(x0 - 0.05, -z1 - 0.05, x1 + 0.05, -z0 + 0.05), print=False), at=(0, top - 0.75, 0), axis="y"), "card")
     text = lambda t, h, w, x, z, zone, y=top, **style: m.mesh(label(engraved(t, h, w, **style), (x, y, z), "y"), zone, shade="point")
-    text("8", 2.0, 0.3, 1.0, 57.5, "inkred", top - 0.72)
+    text("B", 2.0, 0.3, 1.0, 57.5, "inkred", top - 0.72)
     text("5.6", 1.9, 0.28, -3.45, 53.0, "inkdark", top - 0.72, spacing=0.16)
     text("SEC", 1.7, 0.24, -4.6, 57.75, "inkred")
     text("f:", 2.0, 0.26, 0.55, 52.6, "ink")
     q = math.sqrt(0.5)
-    m.mesh(place(slab(sg.box(-7.1, -0.09, 7.1, 0.09), 0.05, edge=0.01, steps=1), at=(0, top - 0.06, 59.27), matrix=np.array([[1.0, 0, 0], [0, q, q], [0, -q, q]])), "ink", shade="point")
+    m.mesh(place(slab(sg.box(-7.1, -0.09, 7.1, 0.09), 0.05, edge=0.01, steps=1), at=(0, top - 0.06, 59.37), matrix=np.array([[1.0, 0, 0], [0, q, q], [0, -q, q]])), "ink", shade="point")
     # Arrows down the slopes, and a dimple on each side
     for s, zone in ((-1, "inkred"), (1, "ink")):
         a, b = np.array([s * 8.95, 116.05, 57.7]), np.array([s * 12.8, 113.95, 57.9])
         matrix = along((0, 0, 0), np.cross([0, 0, 1], b - a) * -s, b - a)
         long = np.linalg.norm(b - a)
-        arrow = shapely.ops.unary_union([sg.LineString(p).buffer(0.13, 2) for p in ([(0, 0), (long, 0)], [(long - 1.2, 0.75), (long, 0), (long - 1.2, -0.75)])])
+        arrow = unary_union([sg.LineString(p).buffer(0.13, 2) for p in ([(0, 0), (long, 0)], [(long - 1.2, 0.75), (long, 0), (long - 1.2, -0.75)])])
         v, n, f = place(flat(arrow), at=a, matrix=matrix)
         out = np.array([s * 0.48, 0.877, 0])
         m.mesh((v + out * 0.12, np.tile(out, (len(v), 1)), f if (np.cross(v[f[0][1]] - v[f[0][0]], v[f[0][2]] - v[f[0][0]]) @ out) > 0 else f[:, ::-1]), zone, shade="point")
@@ -742,105 +796,132 @@ def display(m):
 
 def flash_switch(m):
     """Switch between bulb and flash, in a housing below the lens."""
+    level = 52.7
     around_lens = sg.Point(*TAKE).buffer(26.2, 48)
-    line = [(-0.35, 28), (-0.5, 23.6), (-0.2, 22.3), (0.55, 21.35), (1.6, 21.05), (5.4, 21.35), (9.6, 22.05), (13.7, 23.0), (18.0, 24.35), (19.2, 25.2), (19.85, 26.5), (20.05, 28.4), (20.0, 32), (14, 34), (4, 34)]
-    housing = rounding(sg.Polygon(line).difference(around_lens), 0.5)
-    slot = rounding(sg.Polygon([(6.55, 24.93), (6.46, 24.16), (7.13, 23.58), (8.68, 23.48), (10.99, 24.06), (11.36, 26.38), (7.7, 25.18)]).buffer(0.12), 0.35)
+    line = [(-0.8, 28), (-0.85, 23.4), (-0.75, 22.1), (-0.17, 21.1), (1.1, 20.85), (5.5, 21.05), (9.9, 21.55), (13.9, 22.4), (17.4, 23.4), (19.2, 24.6), (19.95, 26.2), (20.4, 29.3), (20.9, 32.6), (14, 34), (4, 34)]
+    housing = rounding(sg.Polygon(line).difference(around_lens), 0.6)
+    slot = rounding(sg.Polygon([(6.6, 24.9), (6.5, 24.1), (7.2, 23.5), (8.7, 23.45), (12.6, 24.5), (12.4, 26.9), (7.7, 25.2)]).buffer(0.12), 0.35)
     if m.hero:
         # The slot has straight sides, so the face around it is made on its own
-        wall(m, housing.difference(slot), [(BOARD - 0.4, 0), (52.1, 0), *curl(53.0, 0.85, 0.0, 3)], "lacquer", smooth=60, lid=False)
-        lay(m, housing.buffer(-0.85, join_style=2).difference(slot), 53.0, "lacquer", 0.0)
-        lay(m, slot.buffer(0.3), 52.0, "slide", 0.0)
+        wall(m, housing.difference(slot), [(BOARD - 0.4, 0), (51.8, 0), *curl(level, 0.85, 0.0, 4)], "lacquer", smooth=60, lid=False)
+        lay(m, housing.buffer(-0.85, join_style=2).difference(slot), level, "lacquer", 0.0)
+        lay(m, slot.buffer(0.3), level - 1.0, "hole", 0.0)
     else:
-        wall(m, housing, [(BOARD - 0.4, -0.15), (53.0, 0.85)], "lacquer")
-    fair = sg.Polygon([(-19, 34), (-16.3, 29.3), (-15.3, 28.6), (-14.7, 27.5), (-12.8, 26.2), (-9.5, 24.7), (-5.9, 23.85), (-3.3, 23.5), (-1.2, 23.4), (0.5, 24), (0.5, 30)]).difference(around_lens)
-    wall(m, fair, [(BOARD - 0.4, 0), (51.7, 0), (52.2, 0.25), (52.5, 0.7)], "lacquer", smooth=60)
-    bolt = [(4.03, 24.19), (2.84, 22.74), (4.34, 23.18), (3.46, 21.77)]
-    flash = sg.LineString(bolt).buffer(0.16, 3).union(sg.Polygon([(3.1, 21.3), (3.98, 21.95), (3.05, 22.28)]))
+        wall(m, housing, [(BOARD - 0.4, -0.15), (level, 0.85)], "lacquer")
+    fair = sg.Polygon([(-19, 34), (-16.3, 29.3), (-15.3, 28.6), (-14.7, 27.5), (-12.8, 26.2), (-10.5, 25.1), (-6.0, 23.6), (-3.3, 23.35), (-1.2, 23.4), (0.5, 24), (0.5, 30)]).difference(around_lens)
+    wall(m, fair, [(BOARD - 0.4, 0), (51.6, 0), *curl(52.5, 0.85, 0.0, 3)], "lacquer", smooth=60)
+    flash = sg.LineString([(4.13, 24.36), (3.5, 22.8), (4.45, 23.1), (4.0, 22.2)]).buffer(0.12, 3).union(sg.Polygon([(3.62, 22.25), (4.42, 22.12), (3.87, 21.44)]))
     oval = lambda x, y, a, b: shapely.affinity.scale(sg.Point(x, y).buffer(1, 14), a, b)
-    bulb = oval(16.16, 27.47, 0.96, 1.35).difference(oval(16.16, 27.47, 0.54, 0.86)).union(sg.box(15.55, 25.78, 16.84, 26.42).buffer(0.05)).difference(sg.box(15.92, 26.12, 16.4, 26.4))
-    lay(m, flash, 53.0, "inkcream")
-    lay(m, bulb, 53.0, "inkcream")
+    bulb = oval(16.3, 27.5, 0.92, 1.3).difference(oval(16.3, 27.5, 0.7, 1.06)).union(sg.box(15.85, 25.85, 16.8, 26.4).buffer(0.05)).difference(sg.box(16.03, 25.98, 16.62, 26.45))
+    lay(m, flash, level, "inkcream")
+    lay(m, bulb, level, "inkcream")
 
 
 # -- Lenses ----------------------------------------------------------------
 
 
 def lenses(m):
-    """One bright plate for both lenses, with the speeds around the lower one."""
-    plate = eight().difference(sg.Point(*VIEW).buffer(18.4, 30)).difference(sg.Point(*TAKE).buffer(18.4, 30))
-    m.mesh(place(slab(rough(m, plate.simplify(0.012), 0.35), 1.6, edge=0.3, steps=2), at=(0, 0, PLATE - 1.6)), "plate")
+    """One bright plate for both lenses, with the light values around the lower one."""
+    plate = eight().difference(sg.Point(*VIEW).buffer(18.0, 30)).difference(sg.Point(*TAKE).buffer(18.0, 30))
+    m.mesh(place(slab(rough(m, plate.simplify(0.012), 0.35), 1.6, edge=0.25, steps=2), at=(0, 0, PLATE - 1.6)), "plate")
     vx, vy = VIEW
     x, y = TAKE
     at = (x, y, 0)
-    m.turn([(23.3, PLATE - 0.03), (23.05, PLATE + 0.12), (17.5, PLATE + 0.12)], "ring", at=at, bevel=0, marks=0.12, smooth=10, segments=112)
-    m.turn([(20.05, PLATE - 0.2), (20.0, PLATE + 0.45), (19.8, PLATE + 0.55), (18.2, PLATE + 0.55)], "satin", at=(vx, vy, 0), bevel=0, marks=0.5, smooth=20)
     z = PLATE + 0.12
-    for r0, r1, a, b in ((20.35, 21.2, 154.65, 46.9), (20.4, 21.3, -76.5, -134)):
+    m.turn(coarse(m, [(23.93, PLATE - 0.03), (23.88, z - 0.03), (23.8, z), (23.45, z), (23.42, z - 0.06), (23.36, z), (19.05, z), (19.0, z - 0.08)], (0, 2, 7)), "ring", at=at, bevel=0, marks=0.12, smooth=10, segments=128)
+    m.turn(coarse(m, [(20.05, PLATE - 0.2), (20.0, PLATE + 0.4), (19.85, PLATE + 0.52), (19.35, PLATE + 0.52)], (0, 2, 3)), "satin", at=(vx, vy, 0), bevel=0, marks=0.5, smooth=20)
+    for r0, r1, a, b in ((20.6, 21.55, 81, 47.5), (20.6, 21.55, 222, 283)):
         m.mesh(place(flat(sector(r0, r1, a, b, 40)), at=(x, y, z + 0.03)), "inkdark", shade="point")
     ring = lambda shape, r, a, zone="inkdark": m.mesh(place(ring_text(shape, r, z, at_angle=a, outward=False), at=at), zone, shade="point")
     for k in range(16):
-        text = str(k + 3)
-        ring(engraved(text, 2.1, 0.38, spacing=0.1 if k > 6 else 0.17, width=0.72 if k > 6 else 0.78), 21.2, 41.6 - 7.487 * k, "inkred" if k == 0 else "inkdark")
-    ring(fitted("CITIZEN-MVL", 2.05, 0.26, math.radians(61.2) * 21.2, 1.3), 21.2, 189.9)
-    bayonet(m, VIEW, 64.6, 63.9)
-    bayonet(m, TAKE, 64.4, 62.15)
-    # Name rings, steep and black
-    m.turn(coarse(m, [(15.1, 63.85), (14.85, 63.85), (14.8, 63.45), (14.2, 63.4), (12.3, 61.95), (11.95, 61.6)], (0, 3, 4)), "funnel", at=(vx, vy, 0), bevel=0, marks=0.2)
-    m.turn(coarse(m, [(15.25, 62.1), (15.05, 62.1), (15.0, 61.75), (14.6, 61.7), (11.05, 58.3)], (0, 3, 4)), "funnel", at=at, bevel=0, marks=0.2)
+        ring(engraved(str(k + 3), 1.74, 0.19, spacing=0.15, width=0.72), 21.0, 42.9 - 7.707 * k, "inkred" if k == 0 else "inkdark")
+    ring(fitted("OPTIPER-MVL", 1.7, 0.18, math.radians(55.5) * 21.75, 1.15), 21.75, 188.5)
+    bayonet(m, VIEW, 65.3, 62.0, PLATE + 0.5)
+    bayonet(m, TAKE, 64.85, 62.5, z)
+    name_ring(m, VIEW, 15.07, 65.0, 12.55, (12.2, 60.8))
+    name_ring(m, TAKE, 14.88, 62.5, 11.9, (11.3, 58.0))
 
-    def name(text, height, a, b, r, z, tilt, zone, where, stroke=0.3, stretch=1.0):
+    def name(text, height, a, b, r, z, zone, where, stroke=0.21, stretch=1.0):
+        """Words on the slope of a name ring, clockwise from a to b."""
         if not m.hero:
             return
         shape = fitted(text, height, stroke, math.radians(abs(a - b)) * r, stretch)
-        shape = shapely.affinity.scale(shape, 1, math.cos(math.radians(tilt)), origin=(0, 0))  # the ring slopes
-        m.mesh(place(ring_text(shape, r, z + 0.05, at_angle=(a + b) / 2, tilt=tilt), at=(*where, 0)), zone, shade="point")
+        shape = shapely.affinity.scale(shape, 1, math.cos(math.radians(SLOPE)), origin=(0, 0))
+        m.mesh(place(ring_text(shape, r, z + 0.04, at_angle=(a + b) / 2, tilt=SLOPE), at=(*where, 0)), zone, shade="point")
 
-    tilt = math.degrees(math.atan2(63.4 - 61.95, 14.2 - 12.3))
-    upper = lambda text, a, b, zone, stretch=1.95: name(text, 1.1, a, b, 12.55, 61.95 + 0.25 * math.tan(math.radians(tilt)), tilt, zone, VIEW, 0.27, stretch)
-    upper("VIEW", 102, 52.7, "inkmakerlens")
-    upper("ROKKOR", 32.3, -42, "inkmakerlens")
-    upper("1:3.2", -71.8, -122, "ink")
-    upper("f=75mm", -158, -225.5, "ink")
-    slope = math.degrees(math.atan2(61.7 - 58.3, 14.6 - 11.05))
-    lower = lambda text, a, b, zone, stretch=1.4: name(text, 1.42, a, b, 11.85, 58.3 + 0.8 * math.tan(math.radians(slope)), slope, zone, TAKE, 0.35, stretch)
-    lower("1:3.5", 132.7, 103.9, "ink")
-    lower("f=75mm", 86.4, 36, "ink")
-    lower("1073584", 18, -37, "inkmodellens")
-    lower("MINOLTA", -56, -126, "inkmakerlens", 1.7)
-    lower("ROKKOR", -153, -213, "inkmakerlens", 1.6)
-    m.lens(Glass(at=(*VIEW, 61.95), radius=12.0, bulge=2.4, depth=16, iris=9.6, blades=36, coats=("#bcab9b", "#aaa6a0", "#baaf98"), strength=1.0), segments=56)
-    m.lens(Glass(at=(*TAKE, 58.3), radius=11.1, bulge=2.2, depth=20, iris=8.4, blades=36, coats=("#a0968d", "#ddbb8f", "#3d2d20"), strength=0.9), segments=56)
+    drop = math.tan(math.radians(SLOPE))
+    upper = lambda text, a, b, zone, stretch=1.45: name(text, 1.6, a, b, 13.72, 64.86 - (14.65 - 13.72) * drop, zone, VIEW, 0.25, stretch)
+    upper("VIEW.", 192.0, 158.5, "inkmakerlens", 1.25)
+    upper("ROKKOR", 155.2, 104.0, "inkmakerlens")
+    upper("1:3.2", 74.0, 46.0, "ink")
+    upper("f=75mm", 21.0, -28.0, "ink")
+    upper("1069238", -61.0, -117.0, "inkmodellens", 1.35)
+    lower = lambda text, a, b, zone, stretch=1.45: name(text, 1.55, a, b, 13.06, 62.36 - (14.46 - 13.06) * drop, zone, TAKE, 0.2, stretch)
+    lower("1073584", 251.0, 198.0, "inkmodellens", 1.3)
+    lower("MINOLTA", 180.0, 112.5, "inkmakerlens")
+    lower("ROKKOR", 89.5, 28.0, "inkmakerlens")
+    lower("1:3.5", 10.0, -20.5, "ink")
+    lower("f=75mm", -37.5, -89.5, "ink")
+    m.lens(Glass(at=(*VIEW, 60.85), radius=12.2, bulge=2.4, depth=8, iris=11.7, blades=36, coats=("#bcab9b", "#aaa6a0", "#baaf98"), strength=1.0), segments=56)
+    m.lens(Glass(at=(*TAKE, 58.05), radius=11.3, bulge=2.2, depth=10, iris=10.4, blades=36, coats=("#a0968d", "#ddbb8f", "#3d2d20"), strength=0.9), segments=56)
 
 
-def bayonet(m, where, z, foot):
-    """Bay I: a rim that steps outward at three places, so a hood can be turned on. foot is where the name ring begins."""
+SLOPE = 47.5  # of the rings with the names of the lenses
+
+
+def name_ring(m, where, r, z, hole, glass):
+    """The black ring that holds the front glass: milled along its edge, with a slope for the engraving and a steep step down to the glass."""
     at = (*where, 0)
-    a = np.radians(np.arange(0, 360, 3 if m.hero else 12))
-    out = np.zeros(len(a))
-    for middle in (91.5, -28.5, -148.5):
-        d = np.abs((np.degrees(a) - middle + 180) % 360 - 180)
-        q = np.clip((20.5 - d) / 4.5, 0, 1)
-        out = np.maximum(out, q * q * (3 - 2 * q))
-    line = lambda r: np.column_stack([(r + 1.1 * out) * np.cos(a), (r + 1.1 * out) * np.sin(a)])
-    band = sg.Polygon(line(18.72), [line(16.78)])
-    m.mesh(place(slab(band, 0.85, edge=0.2, steps=2), at=(*where, z - 0.85)), "rim")
-    m.turn([(18.5, PLATE), (18.5, z - 0.8)], "bright", at=at, bevel=0, marks=0.7)
-    # A slope with fine steps leads down to the name ring
-    deep = z - 0.75 - foot
-    steps = [(18.0, z - 0.6), (16.8, z - 0.75)]
-    count = 4 if m.hero and deep > 0.2 else 0
-    for k in range(count):
-        q, p = k / count, (k + 1) / count
-        steps += [(16.75 - 1.6 * q - 0.05, z - 0.75 - deep * (q + 0.2 / 4)), (16.75 - 1.6 * p + 0.12, z - 0.75 - deep * p)]
-    m.turn([*steps, (15.05, foot - 0.05)], "slope", at=at, bevel=0, marks=0.7, segments=72)
-    for angle in (126, 5, -115):
+    drop = math.tan(math.radians(SLOPE))
+    ledge = r - 0.42
+    foot = z - 0.14 - (ledge - hole) * drop
+    if m.hero:
+        milled(m, [(r - 0.12, z - 4.4), (r - 0.12, z - 1.35), (r, z - 1.25)], [(r, z - 1.25), (r, z - 0.2), (r - 0.2, z)], [(r - 0.2, z), (ledge, z), (ledge - 0.05, z - 0.14 - 0.05 * drop)], "funnel", (190, 0.2, "v"), at=at, segments=96, marks=0)
+    else:
+        m.turn([(r - 0.1, z - 3), (r - 0.1, z), (ledge, z - 0.1)], "funnel", at=at, bevel=0)
+    m.turn(coarse(m, [(ledge, z - 0.14), (hole + 0.15, foot + 0.15 * drop), (hole, foot), (hole - 0.06, foot - 0.12), (glass[0] - 0.05, glass[1] - 0.1)], (0, 2, 4)), "funnel", at=at, bevel=0, marks=0, smooth=30, segments=96)
+
+
+def bayonet(m, where, z, floor, base):
+    """Bay I: a polished rim that stands out at three places and is cut in behind them, so that a hood can be turned on. floor is the ledge inside, base where its tube stands."""
+    at = (*where, 0)
+    fine = np.radians(np.arange(0, 360, 0.5 if m.hero else 12))
+
+    def line(r, step, half, bow):
+        """A circle with three steps outward. bow bends their ends, as the milling cutter left them."""
+        off = np.min([np.abs((np.degrees(fine) - c + 180) % 360 - 180) for c in (92.0, -29.5, -149.0)], axis=0)
+        beside_ = np.radians(off - half) * r  # way along the edge from the corner of a step
+        if bow > 0:
+            t = np.clip(1 - beside_ / 1.5, 0, 1)  # outside the step a hollow curve runs down from its sharp corner
+            rise = np.where(beside_ <= 0, 1.0, 1 - np.sqrt(np.clip(1 - t * t, 0, 1)))
+        else:
+            t = np.clip(-beside_ / 1.2, 0, 1)  # a pocket with round ends
+            rise = np.sqrt(np.clip(1 - (1 - t) ** 2, 0, 1))
+        return np.column_stack([(r + step * rise) * np.cos(fine), (r + step * rise) * np.sin(fine)])
+
+    outer, inner = line(19.05, 1.12, 16.6, 1), line(16.95, 1.1, 15.6, -1)
+    band = sg.Polygon(outer, [inner]).buffer(0)
+    m.mesh(place(slab(band.simplify(0.006), 0.8, edge=0.12, steps=2), at=(*where, z - 0.8)), "rim")
+    # The tube outside, with a hollow curve at its foot
+    m.turn(coarse(m, [(19.35, base), (19.0, base + 0.06), (18.78, base + 0.22), (18.62, base + 0.5), (18.5, base + 0.95), (18.5, z - 0.75)], (0, 4, 5)), "bright", at=at, bevel=0, marks=0.7, smooth=50, segments=96)
+    if not m.hero:
+        m.turn([(16.95, z - 0.4), (16.5, floor), (15, floor)], "polish", at=at, bevel=0)
+        return
+    # And inside: a wall that follows the pockets, and a ledge
+    hole = sg.Polygon(inner).buffer(0).simplify(0.006)
+    shelf = z - 1.8
+    v, n, f = casting(hole, [(shelf, 0), (z - 0.1, 0)], 50)
+    m.mesh(place((v, -n, f[:, ::-1]), at=(*where, 0)), "polish")
+    m.mesh(place(flat(hole.buffer(0.03).difference(sg.Point(0, 0).buffer(16.93, 48)), print=False), at=(*where, shelf)), "rim")
+    m.turn([(16.95, shelf), (16.95, floor + 0.1), (16.85, floor), (15.78, floor), (15.62, floor - 0.12), (15.55, floor - 2.4)], "polish", at=at, bevel=0, smooth=20, marks=0.3, segments=96)
+    m.turn([(15.6, floor - 2.0), (14.5, floor - 2.0)], "void", at=at, bevel=0, segments=48)
+    for angle in (125, 5, -115):
         q = math.radians(angle)
-        m.turn([(0.62, 0), (0.62, 0.35), (0.4, 0.62), (0, 0.7)], "bright", at=(where[0] + 16.75 * math.cos(q), where[1] + 16.75 * math.sin(q), z - 0.75), bevel=0, smooth=60, segments=14, seen="hero", marks=0)
+        m.turn([(0.45, -0.5), (0.62, 0), (0.45, 0.42), (0, 0.62)], "bright", at=(where[0] + 16.75 * math.cos(q), where[1] + 16.75 * math.sin(q), z - 0.9), bevel=0, smooth=60, segments=14, marks=0)
 
 
 def levers(m):
-    """Small milled heads: aperture on the left, shutter speed on the right, the cocking lever and the self timer."""
+    """Small milled heads: aperture on the left, shutter speed on the right, the cocking lever and the switch for the flash."""
 
     def head(x, y, z, r, tall, count, zone="turned", floor=None, shape="flat", face=0.0):
         floor = z - tall if floor is None else floor
@@ -848,57 +929,68 @@ def levers(m):
         milled(m, low, [low[-1], (r, z - 0.2), high[0]], high, zone, (count, r * 0.12, shape), at=(x, y, 0), segments=32, marks=0.6)
 
     ring = lambda x, y, z, r0, r1, zone: m.mesh(place(flat(disc2d(r1, inner=r0, segments=14)), at=(x, y, z)), zone, shade="point", seen="hero")
+
+    def arm(x, y, half):
+        """The sheet metal below a head: a tongue over the rim of the casting, bent down into its slot."""
+        q = math.atan2(y - TAKE[1], x - TAKE[0])
+        tangent, radial = np.array([-math.sin(q), math.cos(q)]), np.array([math.cos(q), math.sin(q)])
+        spot = lambda r, t: tuple(np.array(TAKE) + radial * r + tangent * t)
+        tongue = lambda r0, r1: sg.Polygon([spot(r0, -half), spot(r1, -half), spot(r1, half), spot(r0, half)])
+        m.mesh(place(slab(tongue(22.6, 27.4), 0.5, edge=0.12), at=(0, 0, 61.6)), "trim", shade="point")
+        m.mesh(place(slab(tongue(26.95, 27.45), 4.4, edge=0.12), at=(0, 0, 57.6)), "trim", shade="point")
+        return spot
+
     # Aperture
-    x, y, z = -18.1, 69.9, 64.0
-    head(x, y, z, 2.65, 2.1, 28, shape="v")
+    x, y, z = -18.23, 70.69, 64.6
+    head(x, y, z, 2.65, 2.2, 28, shape="v")
     ring(x, y, z - 0.03, 1.72, 2.17, "inkred")
-    m.turn([(0.55, 60), (0.55, 62.5)], "turned", at=(x, y, 0), bevel=0, segments=12)
-    q = math.radians(135.5)
-    tangent, radial = np.array([-math.sin(q), math.cos(q)]), np.array([math.cos(q), math.sin(q)])
-    tongue = lambda r0, r1, half: sg.Polygon([tuple(np.array(TAKE) + radial * r + tangent * t) for r, t in ((r0, -half), (r1, -half), (r1, half), (r0, half))])
-    m.mesh(place(slab(tongue(21.7, 27.2, 1.7), 0.5, edge=0.12), at=(0, 0, 61.4)), "trim", shade="point")
-    m.mesh(place(slab(tongue(26.75, 27.25, 1.7), 4.2, edge=0.12), at=(0, 0, 57.6)), "trim", shade="point")
-    # Shutter speed, with a pointer to the figures
-    x, y, z = 19.75, 68.6, 64.0
-    head(x, y, z, 2.8, 2.2, 28, shape="v")
+    m.turn([(0.55, 60), (0.55, 62.8)], "turned", at=(x, y, 0), bevel=0, segments=12)
+    arm(x, y, 1.7)
+    # Shutter speed, with a pointer to the light values
+    x, y, z = 21.56, 66.83, 64.6
+    head(x, y, z, 2.8, 2.3, 28, shape="v")
     ring(x, y, z - 0.03, 1.62, 1.98, "inkdark")
-    m.turn([(0.55, 60), (0.55, 62.5)], "turned", at=(x, y, 0), bevel=0, segments=12)
-    q = math.radians(41.0)
-    tangent, radial = np.array([-math.sin(q), math.cos(q)]), np.array([math.cos(q), math.sin(q)])
-    m.mesh(place(slab(tongue(23.3, 27.4, 1.5), 0.5, edge=0.12), at=(0, 0, 61.35)), "trim", shade="point")
-    m.mesh(place(slab(tongue(26.9, 27.45, 1.5), 4.1, edge=0.12), at=(0, 0, 57.6)), "trim", shade="point")
-    pointer = sg.Polygon([tuple(np.array(TAKE) + radial * r + tangent * t) for r, t in ((22.35, 0.0), (24.2, -0.95), (25.2, -1.2), (25.2, 1.2), (24.2, 0.95))])
-    m.mesh(place(slab(pointer, 0.3, edge=0.08, steps=1), at=(0, 0, 61.1)), "trim", shade="point")
-    # Cocking lever, on a grey blade that comes out of the casting
-    x, y, z = 28.1, 58.8, 55.7
-    blade = sg.Polygon([(29.55, 58.3), (29.0, 60.0), (27.2, 60.2), (26.6, 58.6), (26.75, 53.9), (27.3, 53.3)])
+    m.turn([(0.55, 60), (0.55, 62.8)], "turned", at=(x, y, 0), bevel=0, segments=12)
+    spot = arm(x, y, 1.5)
+    pointer = sg.Polygon([spot(22.2, 0.0), spot(24.0, -0.95), spot(25.2, -1.2), spot(25.2, 1.2), spot(24.0, 0.95)])
+    m.mesh(place(slab(pointer, 0.3, edge=0.08, steps=1), at=(0, 0, 61.2)), "trim", shade="point")
+    # Cocking lever, on a blade that comes out of the casting
+    x, y, z = 28.6, 58.2, 55.7
+    blade = sg.Polygon([(30.05, 57.7), (29.5, 59.4), (27.7, 59.6), (27.1, 58.0), (26.5, 52.6), (27.2, 51.6)])
     m.mesh(place(slab(rounding(blade, 0.3), 0.6, edge=0.12), at=(0, 0, 52.9)), "steel", shade="point")
-    head(x, y, z, 1.55, 2.0, 14, floor=53.3)
-    m.turn([(0.95, z - 0.1), (0.95, z + 0.05), (0.72, z + 0.2), (0, z + 0.27)], "red", at=(x, y, 0), bevel=0, smooth=60, segments=20, seen="hero")
-    # Flash and self timer
-    x, y, z = 12.42, 25.88, 56.5
-    head(x, y, z, 1.55, 1.9, 12, floor=52, shape="round")
-    m.turn([(0.95, z - 0.1), (0.95, z + 0.03), (0.7, z + 0.2), (0, z + 0.26)], "red", at=(x, y, 0), bevel=0, smooth=60, segments=20, seen="hero")
+    # And the switch at the sign for the flash
+    for (x, y, z), low, count in (((x, y, z), 53.3, 14), ((7.76, 23.75, 56.55), 51.6, 14)):
+        head(x, y, z, 1.62, 2.4, count, floor=low)
+        m.turn([(1.05, z - 0.1), (1.05, z + 0.03), (0.8, z + 0.16), (0, z + 0.22)], "red", at=(x, y, 0), bevel=0, smooth=60, segments=20, seen="hero")
 
 
 def connections(m):
     """Flash socket at the lower right, thread for the cable release at the lower left."""
-    at = (28.7, 34.5, 0)
-    spin(m, [(4.45, BOARD - 0.2), (4.45, BOARD + 0.35), (4.1, BOARD + 0.55), (4.1, 55.8), (3.9, 56.2), (3.62, 56.2), (3.54, 56.0), (3.54, 52.2)], "bright", at=at, marks=0.3, segments=52)
-    m.turn([(3.57, 53.0), (1.5, 53.0)], "dark", at=at, bevel=0, segments=36)
-    spin(m, [(1.53, 52.8), (1.53, 54.9), (1.45, 55.0), (1.25, 55.0), (1.2, 54.9), (1.2, 54.4)], "satin", at=at, ease=0.05, marks=0.4, segments=28)
-    m.turn([(1.21, 54.7), (0.85, 54.7)], "hole", at=at, bevel=0, segments=24, seen="hero")
-    m.turn([(0.9, 54.6), (0.9, 54.85), (0.4, 54.85)], "plate", at=at, bevel=0, segments=20, seen="hero")
-    m.turn([(0.46, 54.88), (0, 54.88)], "void", at=at, bevel=0, segments=14, seen="hero")
-    at = (-28.9, 34.6, 0)
-    milled(m, [(6.05, BOARD - 0.2), (6.05, BOARD + 0.2), (5.65, BOARD + 0.4), (5.65, 53.2), (5.95, 53.35)], [(5.95, 53.35), (5.95, 54.75), (5.05, 55.4)], [(5.05, 55.4), (4.42, 55.42), (4.38, 55.2)], "bright", (84, 0.36, "v"), at=at, segments=56, marks=0.3)
-    spin(m, [(4.38, 55.0), (4.3, 55.62), (4.1, 55.75), (2.6, 55.75)], "turned", at=at, marks=0.7, ease=0.06, segments=48)
-    spin(m, [(2.85, 55.6), (2.58, 56.0), (2.58, 58.9), (2.35, 59.25), (1.95, 59.3), (1.5, 58.9), (1.5, 57.0)], "bright", at=at, marks=0.3, segments=40)
-    m.turn([(1.51, 57.4), (0, 57.4)], "void", at=at, bevel=0, segments=20)
+    at = (28.95, 34.5, 0)
+    spin(m, [(5.3, BOARD - 0.2), (5.2, BOARD + 0.1), (4.5, 52.0), (4.05, 53.0), (3.95, 54.0), (4.0, 54.35), (4.4, 54.5), (4.4, 55.05), (4.25, 55.2), (3.68, 55.2), (3.6, 55.05), (3.6, 52.2)], "polish", at=at, marks=0.3, segments=52)
+    m.turn([(3.62, 53.0), (1.5, 53.0)], "dark", at=at, bevel=0, segments=36)
     for k in range(3):
-        m.turn([(1.52, 58.8 - k * 0.5), (1.22, 58.55 - k * 0.5), (1.52, 58.3 - k * 0.5)], "steel", at=at, bevel=0, seen="hero", marks=0, segments=18)
-    lay(m, sg.Point(-32.25, 34.65).buffer(0.42, 6), 55.75, "inkred", 0.03)
-    lay(m, sg.Point(-27.5, 30.3).buffer(0.42, 6), 55.75, "void", 0.03)
+        m.turn([(3.62, 54.7 - k * 0.5), (3.35, 54.5 - k * 0.5), (3.62, 54.3 - k * 0.5)], "steel", at=at, bevel=0, seen="hero", marks=0, segments=36)
+    spin(m, [(1.53, 52.8), (1.53, 54.7), (1.45, 54.8), (1.25, 54.8), (1.2, 54.7), (1.2, 54.2)], "satin", at=at, ease=0.05, marks=0.4, segments=28)
+    m.turn([(1.21, 54.5), (0.85, 54.5)], "hole", at=at, bevel=0, segments=24, seen="hero")
+    m.turn([(0.9, 54.4), (0.9, 54.65), (0.4, 54.65)], "plate", at=at, bevel=0, segments=20, seen="hero")
+    m.turn([(0.46, 54.68), (0, 54.68)], "void", at=at, bevel=0, segments=14, seen="hero")
+    if m.hero:
+        # A gap in its rim, between two small stops
+        cut = lambda a, b, r0, r1, z0, z1, zone: m.mesh(place(slab(sector(r0, r1, a, b, 5), z1 - z0, edge=0.06, steps=1), at=(at[0], at[1], z0)), zone, shade="point")
+        cut(43, 51, 3.55, 4.46, 54.45, 55.24, "void")
+        cut(52, 58, 3.7, 4.85, 54.6, 55.25, "polish")
+        cut(36, 42, 3.7, 4.85, 54.6, 55.25, "polish")
+    at = (-28.95, 34.5, 0)
+    milled(m, [(5.95, BOARD - 0.2), (5.95, 53.9), (6.02, 54.05)], [(6.02, 54.05), (6.02, 54.75), (5.15, 55.35)], [(5.15, 55.35), (4.45, 55.38), (4.4, 55.2)], "polish", (72, 0.42, "v"), at=at, segments=60, marks=0.3)
+    spin(m, [(4.4, 55.05), (4.28, 55.5), (4.12, 55.6), (2.95, 55.6), (2.85, 55.3)], "ring", at=at, marks=0.4, ease=0.06, segments=48)
+    m.turn([(2.9, 55.32), (2.5, 55.32)], "dark", at=at, bevel=0, segments=30, seen="hero")
+    spin(m, [(2.52, 55.2), (2.52, 59.2), (2.4, 59.5), (2.2, 59.57), (1.75, 59.57), (1.58, 59.35), (1.58, 57.0)], "polish", at=at, marks=0.3, segments=40)
+    m.turn([(1.6, 57.2), (0, 57.2)], "void", at=at, bevel=0, segments=20)
+    for k in range(4):
+        m.turn([(1.6, 59.2 - k * 0.5), (1.3, 58.95 - k * 0.5), (1.6, 58.7 - k * 0.5)], "steel", at=at, bevel=0, seen="hero", marks=0, segments=20)
+    lay(m, sg.Point(-32.3, 34.2).buffer(0.42, 6), 55.6, "inkred", 0.03)
+    lay(m, sg.Point(-27.5, 30.6).buffer(0.42, 6), 55.6, "void", 0.03)
 
 
 # -- Sides -----------------------------------------------------------------

@@ -31,8 +31,8 @@ export interface Studio {
   boxes: Softbox[];
   /** How dark it is around the camera, 0 to 1. This part moves with the viewer. */
   gap?: number;
-  /** How dark the strip above the far edge of the table is, 0 to 1. Lenses mirror it as a crisp line. */
-  edge?: number;
+  /** How far the camera looks down on the table, in degrees. Directions in the studio are level with the table. */
+  above?: number;
 }
 
 const MAX = 12;
@@ -40,7 +40,7 @@ const MAX = 12;
 const fragmentShader = /* glsl */ `
 varying vec3 vDir;
 uniform vec3 uTop, uHorizon, uTable;
-uniform float uEdge;
+uniform float uAbove;
 uniform int uCount;
 uniform vec3 uAt[${MAX}];
 uniform vec4 uSize[${MAX}]; // half width, half height, softness, panes across + 16 * panes up or -1 for a dish
@@ -48,11 +48,12 @@ uniform vec3 uColour[${MAX}];
 
 void main() {
   vec3 d = normalize(vDir);
+  d.yz = vec2(cos(uAbove) * d.y + sin(uAbove) * d.z, cos(uAbove) * d.z - sin(uAbove) * d.y);
   float up = d.y;
   vec3 c = mix(uHorizon, uTop, smoothstep(0.0, 0.9, up));
-  // The table starts just below the horizon and is lit unevenly, brighter in front
+  // The table ends at the horizon and is lit unevenly, brighter in front
   vec3 table = uTable * (0.75 + 0.5 * clamp(d.z * 0.5 + 0.5, 0.0, 1.0));
-  c = mix(c, table, smoothstep(0.02, -0.14, up));
+  c = mix(c, table, smoothstep(0.012, -0.04, up));
   for (int i = 0; i < ${MAX}; i++) {
     if (i >= uCount) break;
     vec3 n = normalize(-uAt[i]);
@@ -81,7 +82,6 @@ void main() {
     if (uColour[i].r < 0.0) c *= 1.0 + uColour[i] * on;
     else c += uColour[i] * on * lamp;
   }
-  c *= 1.0 - uEdge * smoothstep(-0.262, -0.24, up) * (1.0 - smoothstep(-0.2, 0.02, up));
   gl_FragColor = vec4(c, 1.0);
 }
 `;
@@ -99,7 +99,7 @@ export function buildStudio(renderer: WebGLRenderer, studio: Studio, size = 256)
       uTop: { value: new Color(studio.top).multiplyScalar(room) },
       uHorizon: { value: new Color(studio.horizon).multiplyScalar(room) },
       uTable: { value: new Color(studio.table).multiplyScalar(room) },
-      uEdge: { value: studio.edge ?? 0 },
+      uAbove: { value: ((studio.above ?? 0) * Math.PI) / 180 },
       uCount: { value: studio.boxes.length },
       uAt: { value: pad(() => new Vector3(0, 1, 0), studio.boxes.map((b) => new Vector3(...b.at))) },
       uSize: { value: pad(() => new Vector4(1, 1, 0.1, 0), studio.boxes.map((b) => new Vector4(...b.size, b.soft, b.round ? -1 : b.panes ? b.panes[0] + 16 * b.panes[1] : 0))) },
@@ -148,22 +148,23 @@ export const DARK_STUDIO: Studio = {
 
 /**
  * The studio of a camera shop, worked out from 35 of its product photos: how bright silver,
- * leather and black paint are there tells how bright every direction is. White paper all
- * around, a softbox on either side, and a dark patch where the photographer stands. That patch
- * gives flat fronts their gradient and black parts their depth.
+ * leather and black paint are there tells how bright every direction is. White paper that
+ * curves up behind the item, a softbox on either side, and above the front edge of the table
+ * the dark room where the photographer stands. Polished metal and glass show its crisp outline.
  */
 export const LIGHT_STUDIO: Studio = {
-  top: "#fdfdfd",
-  horizon: "#f5f6f7",
-  table: "#ecedee",
-  power: 1.25,
-  edge: 0.5,
+  top: "#cdcdcd",
+  horizon: "#ffffff",
+  table: "#cbcbcc",
+  power: 1.7,
+  above: 19,
   boxes: [
-    { at: [-2.81, 0.73, 0.75], size: [2.0, 1.1], soft: 0.12, colour: "#fdfeff", power: 1.97 },
-    { at: [2.81, 0.52, 0.91], size: [1.83, 0.64], soft: 0.5, colour: "#fffefd", power: 3.75 },
-    { at: [-0.31, -0.42, 2.95], size: [2.39, 2.21], soft: 0.77, colour: "#000", power: -0.97 },
-    // The paper in front of the item, which its lower half reflects
-    { at: [-0.24, -1.08, 2.79], size: [1.97, 0.84], soft: 0.56, colour: "#fdfdff", power: 0.5 },
+    { at: [-2.71, 1.2, 0.49], size: [1.37, 1.18], soft: 0.16, colour: "#fdfeff", power: 1.53 },
+    { at: [2.54, 1.01, 1.24], size: [3.04, 1.42], soft: 0.16, colour: "#fffefd", power: 1.31 },
+    { at: [0, 2.95, 0.52], size: [1.66, 1.09], soft: 0.25, colour: "#ffffff", power: 0.28 },
+    // The table lies in the shade of whoever takes the photo
+    { at: [0, -0.42, 2.97], size: [5.2, 1.28], soft: 0.75, colour: "#000", power: -0.5 },
+    { at: [-0.1, 1.17, 2.76], size: [2.41, 1.28], soft: 0.08, colour: "#000", power: -0.94 },
   ],
 };
 

@@ -90,7 +90,7 @@ const RECIPES: Record<Grain, Recipe> = {
   // Moulded leatherette of Japanese SLRs: small pads close together, all stretched the same way
   fine: { cells: [21, 23], jitter: 0.72, warp: 0.57, sharp: 4.1, fold: 1.05, swell: 0.2, level: 0.81, merge: 0.42, lying: 0.35, lean: 54, stretch: 1.6, broken: 0.18, wrinkle: 0.06, relief: 0.22, soft: 1.45, holes: 0.03, line: 0.14, dark: 1.2 },
   // Smooth leatherette with small dark dents in staggered rows
-  dimple: { cells: [26, 26], jitter: 0.5, warp: 0.4, sharp: 3, fold: 0, swell: 0, merge: 0, lying: 0, broken: 0, wrinkle: 0.06, relief: 0.2, soft: 1.8, dents: 0.55, deep: 0.55, bricks: true, dark: 0.4 },
+  dimple: { cells: [26, 26], jitter: 0.5, warp: 0.45, sharp: 3, fold: 0, swell: 0, merge: 0, lying: 0, broken: 0, wrinkle: 0.06, relief: 0.2, soft: 1.8, dents: 0.78, deep: 0.8, bricks: true, dark: 0.4 },
   // Leatherette of the Canonet: level rows of small upright pads
   bark: { cells: [32, 21], jitter: 0.75, warp: 0.55, sharp: 2.8, fold: 0.9, swell: 0.2, merge: 0.3, lying: 0.35, lean: 0, broken: 0.2, wrinkle: 0.12, relief: 0.24, soft: 2.2, holes: 0.05, line: 0.12, dark: 1.3 },
   // Thin upright cords, crackled and speckled

@@ -1,5 +1,6 @@
-import { Color, DataTexture, ShaderMaterial, Texture, Vector3, Vector4 } from "three";
+import { Color, Data3DTexture, DataTexture, ShaderMaterial, Texture, Vector3, Vector4 } from "three";
 import { DITHER_GLSL, pool, POOL_GLSL } from "../pool";
+import { INSIDE, REACH } from "./field";
 import { GLASS_GLSL } from "./glass";
 import type { CameraModel } from "./load";
 import { GRAINS, surface, type Surface, type SurfaceName } from "./surfaces";
@@ -41,6 +42,9 @@ const blank = (r: number, g: number, b: number, a: number) => {
 };
 const OPEN = blank(128, 128, 255, 255);
 const LIT = blank(255, 0, 80, 255);
+/** Nothing in the way anywhere. */
+const EMPTY = new Data3DTexture(new Uint8Array([255, 0, 0, 0]), 1, 1, 1);
+EMPTY.needsUpdate = true;
 
 /** How far away the studio is, in mm. Being finite, it draws gradients across flat faces. */
 const ROOM = 700;
@@ -104,6 +108,11 @@ uniform vec3 uMiddle;
 uniform samplerCube uGel;
 uniform float uGelTop;
 uniform float uGlow;
+uniform sampler3D uField; // the item itself: distance to the nearest part, its zone, how open it lies
+uniform vec4 uFieldAt;    // lowest corner, cells per mm
+uniform vec3 uFieldSize;
+uniform vec4 uA[${MAX_ZONES}];
+uniform vec4 uB[${MAX_ZONES}];
 #endif
 uniform sampler2DArray uGrain;
 uniform float uGrounded;
@@ -136,6 +145,56 @@ float escape(vec3 r, vec3 bent, float open, float rough) {
   float seen = smoothstep(cone + lobe, cone - lobe, off);
   return mix(seen, 1.0, smoothstep(0.82, 0.985, open));
 }
+
+#ifdef HERO
+float distanceAt(vec3 cell) { return textureLod(uField, cell / uFieldSize, 0.0).r * ${(INSIDE + REACH).toFixed(1)} - ${INSIDE.toFixed(1)}; }
+
+/**
+ * Follows a reflection past the other parts of the item. Returns how much of it gets out and
+ * the light of what it meets. "sure" is low where other parts are too close for these cells.
+ */
+float past(vec3 r, vec3 flatModel, float rough, out vec3 met, out float sure) {
+  vec3 dir = r * spin;
+  vec3 start = (vModel - uFieldAt.xyz) * uFieldAt.w, from = start + flatModel * 1.2;
+  sure = smoothstep(1.1, 1.9, distanceAt(start + flatModel * 2.2));
+  float rise = max(dot(dir, flatModel), 0.0), wide = 0.02 + 0.5 * rough * rough;
+  float t = 0.4, clear = 1.0, before = 1e3;
+  vec3 hit = from;
+  met = vec3(0.0);
+  for (int i = 0; i < 24; i++) {
+    vec3 cell = from + dir * t;
+    if (any(lessThan(cell, vec3(0.5))) || any(greaterThan(cell, uFieldSize - 0.5))) break;
+    float gap = distanceAt(cell);
+    // The surface it starts from is not in its own way
+    if (gap < 0.75 * (1.2 + rise * t)) {
+      // It may have come closest a little before this step
+      float back = gap > 0.0 ? gap * gap / (2.0 * before) : 0.0;
+      float now = 0.5 + 0.5 * (gap > 0.0 ? sqrt(gap * gap - back * back) : gap) / (0.22 + wide * max(t - back, 0.0));
+      if (now < clear) {
+        clear = now;
+        hit = cell - dir * back;
+      }
+      if (now <= 0.0) break;
+    }
+    before = max(gap, 0.4);
+    t += before;
+  }
+  clear = smoothstep(0.0, 1.0, clear);
+  if (clear > 0.99) return 1.0;
+  const vec2 o = vec2(0.8, -0.8);
+  vec3 n = spin * (o.xyy * distanceAt(hit + o.xyy) + o.yxy * distanceAt(hit + o.yxy) + o.yyx * distanceAt(hit + o.yyx) + o.xxx * distanceAt(hit + o.xxx));
+  n = normalize(n + 1e-4 * look);
+  // What stands there, over a few cells, so that single ones do not show
+  for (int i = 0; i < 4; i++) {
+    vec3 aside = i == 0 ? o.xyy : i == 1 ? o.yxy : i == 2 ? o.yyx : o.xxx;
+    vec4 there = texelFetch(uField, ivec3(clamp(hit + 1.6 * aside, vec3(0.0), uFieldSize - 1.0)), 0);
+    int zone = int(there.g * 255.0 + 0.5);
+    met += (uA[zone].rgb + (uB[zone].x > 0.0 ? 0.0 : 0.03)) * there.b * 0.25;
+  }
+  met *= irradiance(n);
+  return clear;
+}
+#endif
 
 /** Share of light a rough surface returns, as a scale and an offset for its base reflection. */
 vec2 returned(float rough, float nv) {
@@ -344,9 +403,23 @@ void main() {
     float seen = escape(normalize(r + 1.5 * reflect(-toEye, flatN)), bent, open, rough) * horizon * horizon;
     // Where a part is in the way, it is seen instead of the studio
     vec3 near = irradiance(normalize(n + bent)) * bounce * open;
-    vec3 image = mix(near, radiance(r, rough), seen);
 #ifdef HERO
+    // Polished parts show it as it is
+    vec3 met = vec3(0.0);
+    float free = 1.0, sure = 0.0, polished = coat > 0.0 ? smoothstep(0.3, 0.18, coatRough) : smoothstep(0.24, 0.14, rough);
     float turned = (vTurn.w * 255.0 - 128.0) / 127.0;
+    if (metal > 0.05 && coat < 0.01) polished *= smoothstep(0.5, 0.2, turned);
+    if (polished > 0.0) {
+      free = past(coat > 0.0 ? reflect(-toEye, flatN) : r, flatModel, coat > 0.0 ? coatRough : rough, met, sure);
+      polished *= sure;
+    }
+    float traced = coat > 0.0 ? 0.0 : polished;
+    vec3 inWay = mix(near, met, traced);
+    vec3 image = mix(inWay, radiance(r, rough), mix(seen, free * horizon, traced));
+#else
+    vec3 image = mix(near, radiance(r, rough), seen);
+#endif
+#ifdef HERO
     if (turned > 0.02 && metal > 0.05) {
       // A lathe leaves fine rings. Their walls tilt both ways, which smears reflections across them
       vec3 along = normalize(spin * (vTurn.xyz * 2.0 - 1.0));
@@ -356,7 +429,7 @@ void main() {
       for (int i = 0; i < 4; i++) {
         float t = i < 2 ? (i == 0 ? -0.13 : 0.13) : (i == 2 ? -0.32 : 0.32);
         vec3 ri = reflect(-toEye, normalize(n + across * t));
-        image += mix(near, radiance(ri, wide), escape(ri, bent, open, wide)) * (i < 2 ? 0.21 : 0.12);
+        image += mix(inWay, radiance(ri, wide), mix(escape(ri, bent, open, wide), free * horizon, traced)) * (i < 2 ? 0.21 : 0.12);
       }
     }
 #endif
@@ -378,7 +451,13 @@ void main() {
       float nvc = clamp(dot(flatN, toEye), 0.0, 1.0);
       float fresnel = (0.058 + 0.942 * pow5(1.0 - nvc)) * coat;
       float seenCoat = mix(0.04, 1.0, escape(rc, bent, open, coatRough));
-      vec3 gloss = radiance(rc, coatRough) * seenCoat;
+      vec3 gloss = radiance(rc, coatRough);
+#ifdef HERO
+      gloss = mix(gloss * seenCoat, mix(met, gloss, free), polished);
+      seenCoat = mix(seenCoat, free, polished);
+#else
+      gloss *= seenCoat;
+#endif
 #ifdef HERO
       if (uGlow > 0.001) gloss += textureLod(uGel, rc, lodOf(coatRough, uGelTop)).rgb * uGlow * seenCoat;
 #endif
@@ -454,7 +533,7 @@ const scratch = new Color();
 const goal: Row = { a: new Vector4(), b: new Vector4(), c: new Vector4() };
 
 /** What a model needs from its file to be drawn. */
-export type Dressed = Pick<CameraModel, "zones" | "glass" | "bent" | "shade" | "low" | "high">;
+export type Dressed = Pick<CameraModel, "zones" | "glass" | "bent" | "shade" | "low" | "high" | "field">;
 
 /**
  * One material for a whole camera. Every vertex carries the number of its zone, and
@@ -483,6 +562,9 @@ export class PhotoMaterial extends ShaderMaterial {
         uShade: { value: LIT },
         uMiddle: { value: new Vector3() },
         uGlow: { value: 0 },
+        uField: { value: EMPTY },
+        uFieldAt: { value: new Vector4(0, 0, 0, 1) },
+        uFieldSize: { value: new Vector3(1, 1, 1) },
         /** 1 while standing on a shelf: lit by the pool of light there, darker toward the base. */
         uGrounded: { value: 1 },
         uGlassA: { value: Array.from({ length: MAX_GLASS }, () => new Vector4()) },
@@ -511,6 +593,10 @@ export class PhotoMaterial extends ShaderMaterial {
     u.uBent.value = model.bent;
     u.uShade.value = model.shade;
     u.uMiddle.value.set(...model.low).add(corner.set(...model.high)).multiplyScalar(0.5);
+    const { field } = model;
+    u.uField.value = field?.texture ?? EMPTY;
+    u.uFieldAt.value.set(field?.low.x ?? 0, field?.low.y ?? 0, field?.low.z ?? 0, 1 / (field?.cell ?? 1));
+    u.uFieldSize.value.copy(field?.size ?? ONE);
   }
 
   /** Eases toward other surfaces. Returns true while there is still a visible difference. */
@@ -538,4 +624,5 @@ export class PhotoMaterial extends ShaderMaterial {
 }
 
 const corner = new Vector3();
+const ONE = new Vector3(1, 1, 1);
 const far = (p: Vector4, q: Vector4) => Math.abs(p.x - q.x) + Math.abs(p.y - q.y) + Math.abs(p.z - q.z) + Math.abs(p.w - q.w);

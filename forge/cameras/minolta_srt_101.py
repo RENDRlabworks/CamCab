@@ -18,8 +18,7 @@ ZONES = {
     "bright": "chrome-bright#d0d1d8",
     "turned": "chrome-turned#dcdee7",
     "sheet": "chrome-clean#dbdde7",
-    "side": "gunmetal",
-    "shade": "chrome#7d7e86",  # chrome that mirrors the black beside it
+    "shade": "chrome#8d8e95",  # chrome that only sees the parts beside it
     "cast": "satin-black",
     "gloss": "enamel-new",
     "skin": "beaded@0.85*0.42#0a0a0e",
@@ -48,6 +47,7 @@ ZONES = {
     "inkmakerlens": "ink-white",
     "inkmodellens": "ink-white",
     "dialink": "ink-white",
+    "dialwhite": "ink-white#ffffff",
     "dialred": "ink-red#d42a34",
     "dialyellow": "ink-yellow#e0b21e",
     "dialorange": "ink-orange#e4552a",
@@ -55,7 +55,7 @@ ZONES = {
 
 FACTORY = "chrome"
 ROLES = {
-    "metal": ["chrome", "side", "shade"],
+    "metal": ["chrome", "shade"],
     "base": [],
     "ink": ["ink", "inkmaker", "inkmodel"],
     "skin": ["skin"],
@@ -129,7 +129,7 @@ def tube(path, radius, sides=8, closed=True):
 
 def flush_screw(m, at, facing="y", radius=1.4, turn=30.0, zone="bright", height=0.24):
     """A cross head let into a plate, with the thin dark line around it."""
-    m.mesh(label(disc2d(radius + 0.14), at, facing, lift=0.02), "black", shade="point")
+    m.mesh(label(disc2d(radius + 0.09), at, facing, lift=0.02), "black", shade="point")
     cross_head(m, at, facing, radius, turn, zone, height)
 
 
@@ -174,6 +174,7 @@ def between(a, b, t):
 def pebble(points, radii, steps=4):
     """
     A convex solid whose corners are balls, each with a radius of its own. The edges run smoothly from one to the next.
+    Returns the faces with the edges, and the corners.
     Edges beside a face to the front turn away from it quickly at first, as if they were pressed.
     """
     points = np.asarray(points, float)
@@ -212,21 +213,24 @@ def pebble(points, radii, steps=4):
     for (a, b), (f, g) in edges.items():
         n, light = between(faces[f][0], faces[g][0], t), shading(f, g)
         out.append(_outward(np.concatenate([centre[a] + n * radii[a], centre[b] + n * radii[b]]), np.concatenate([light, light]), strip))
+    balls = []
     for i, r in enumerate(radii):
         # The part of the ball between the faces that meet here: rings around the middle direction
         mine = [f for f, (_, _, corners, _) in enumerate(faces) if i in corners]
         middle = np.sum([faces[f][0] for f in mine], 0)
         middle /= np.linalg.norm(middle)
+        calm = np.sum([shading(*pair)[steps // 2] for (a, b), pair in edges.items() if i in (a, b)], 0)
+        calm /= np.linalg.norm(calm)
         for (a, b), pair in edges.items():
             if i in (a, b):
                 rims = between(faces[pair[0]][0], faces[pair[1]][0], t), shading(*pair)
-                n, light = (np.concatenate([[between(middle, q, np.array([w]))[0] for q in rim] for w in (0.0, 0.5, 1.0)]) for rim in rims)
-                out.append(_outward(centre[i] + n * r, light, np.concatenate([strip + (steps + 1) * k for k in (0, 1)])))
-    return merge(out)
+                n, light = (np.concatenate([[between(heart, q, np.array([w]))[0] for q in rim] for w in (0.0, 0.5, 1.0)]) for heart, rim in zip((middle, calm), rims))
+                balls.append(_outward(centre[i] + n * r, light, np.concatenate([strip + (steps + 1) * k for k in (0, 1)])))
+    return merge(out), merge(balls)
 
 
-def above(mesh, level):
-    """The part of a convex mesh over a level, cut off flat."""
+def above(mesh, level, closed=True):
+    """The part of a convex mesh over a level, cut off flat and closed there."""
     v, n, f = mesh
     v, n, faces, rim = list(v), list(n), [], []
     for tri in f:
@@ -242,6 +246,8 @@ def above(mesh, level):
                 ring.append(len(v) - 1)
                 rim.append(v[-1])
         faces += [(ring[0], ring[k], ring[k + 1]) for k in range(1, len(ring) - 1)]
+    if not closed:
+        return _outward(np.array(v), np.array(n), np.array(faces))
     rim = np.array(rim)
     rim = rim[scipy.spatial.ConvexHull(rim[:, [0, 2]]).vertices]
     base = len(v)
@@ -330,6 +336,12 @@ def way(first, last, back=False):
     return out * [1, -1, 1, -1] if back else out
 
 
+def between_x(line, x0, x1):
+    """The part of a line from way() between two places across the camera."""
+    ends = [[np.interp(x, line[:, 0], line[:, k]) for k in range(4)] for x in (x0, x1)]
+    return np.concatenate([ends[:1], line[(line[:, 0] > x0 + 0.05) & (line[:, 0] < x1 - 0.05)], ends[1:]])
+
+
 def ribbon(line, low, high, profile):
     """
     A strip around the body between two heights. profile lists (part of the height, plus mm, mm outwards)
@@ -361,19 +373,24 @@ def round_edge(depth, r, steps=3):
 def shell(m):
     steps = 3 if m.hero else 1
     front, rear = way(0.55, 5.05), way(2.95, 5.05, back=True)
-    # Base plate. The door closes over it at the back
-    base = case(0, 6.72)
-    base -= block(-80, 80, 2.6, 9, -20, -0.6)
-    base += case(1.0, 5.6, 1.3)
-    base = soft(base, edges_at(base, 0), 2.0)
+    if not m.hero:
+        front, rear = front[::2], rear[::2]
+    # Base plate with round edges. The door closes over it at the back
+    base = case(0.015, 6.72, 1.7) - block(-80, 80, 2.6, 9, -20, 0)
+    turn = [(2 - 2 * math.cos(a), -2 + 2 * math.sin(a)) for a in np.linspace(0, math.pi / 2, 9 if m.hero else 3)]
+    for line, high in ((way(0, 0), 6.72), (way(0, 0, back=True), 2.6)):
+        m.mesh(ribbon(line if m.hero else line[::2], 0, high, [(0, 0, -2.5), *((0, d, out) for d, out in turn), (1, 0, 0)]), "chrome")
+    inner = case(2.6, 5.6, 1.3)
     # The rewind button lies in a hollow whose floor rises gently to the surface
     hollow = plan(sg.Point(-37.9, -4.65).buffer(4.66, 24).union(sg.box(-50, -9.31, -37.9, 0.01)), -1, 2.6)
     floor = [(-48.5, 0.0, -14.0), (-46.0, 0.28, -14.0), (-43.6, 1.1, -14.0), (-41.6, 2.1, -14.0), (-39.8, 2.6, -14.0)]
     ramp = Face(Wire([Spline(*floor, tangents=[(1, 0, 0), (1, 0, 0)]), Line(floor[-1], (-30, 2.6, -14)), Line((-30, 2.6, -14), (-30, -1, -14)), Line((-30, -1, -14), (-48.5, -1, -14)), Line((-48.5, -1, -14), floor[0])]))
     base -= hollow & extrude(ramp, amount=20, dir=(0, 0, 1))
     if m.hero:
-        base -= Pos(BORE[0], 3, BORE[1]) * Rot(90, 0, 0) * Cylinder(3.42, 8)
-    m.add(soft(base, [e for e in edges_in(base, x=(-47, -33), y=(-0.01, 0.01), z=(-9.5, 0.2)) if e.length < 30], 0.4) if m.hero else base, "chrome")
+        bore = Pos(BORE[0], 3, BORE[1]) * Rot(90, 0, 0) * Cylinder(3.42, 8)
+        base, inner = base - bore, inner - bore
+    m.add([block(*sorted((s * 70.4, s * 72.45)), 2.2, 6.7, 0.0, 1.0) for s in (-1, 1)] + [inner], "chrome")
+    m.add(soft(base, [e for e in edges_in(base, x=(-47, -33), y=(0.0, 0.03), z=(-9.5, 0.2)) if e.length < 30], 0.4) if m.hero else base, "chrome")
 
     # Dark core that shows in the seams
     m.add(case(6.6 if m.hero else 5.0, 60.2, 0.9), "black")
@@ -392,7 +409,7 @@ def shell(m):
 
     # Hinge of the door, in three pieces, and the bar over its latch
     for y0, y1 in ((3.0, 17.9), (18.1, 43.6), (43.8, 58.3)):
-        m.turn([(0.95, 0), (0.95, y1 - y0), (0, y1 - y0)], "bright", at=(-73.15, y0, -1.2), axis="y", bevel=0.12, segments=20 if m.hero else 8, shade="point")
+        m.turn([(0, 0), (0.95, 0), (0.95, y1 - y0), (0, y1 - y0)], "sheet", at=(-73.15, y0, -1.2), axis="y", bevel=0.12, segments=20 if m.hero else 8, shade="point")
     m.turn([(0.8, 0), (0.8, 0.75), (0, 0.8)], "cast", at=(-73.0, 58.2, -1.2), axis="y", bevel=0.1, segments=16, shade="point", seen="hero")
     bar = hull([(x, y, z) for y in (4.0, 59.2) for x, z in ((71.0, 5.0), (72.5, 5.0), (73.1, 0.3), (73.1, -4.7), (72.8, -5.0), (71.0, -5.0))])
     m.add(soft(bar, edges_at(bar, 59.2), 0.35), "gloss")
@@ -408,11 +425,27 @@ def housing(m):
     side = Plane(origin=(-90, 0, 0), x_dir=(0, 0, 1), z_dir=(-1, 0, 0))
     notch = [(float(a), float(level(a))) for a in z] + [(12.35, 50.0), (-20.0, 50.0)]
     top -= extrude(side * Polygon(*notch, align=None), amount=180, dir=(1, 0, 0))
-    # Front and back stand out a little below the rounded edge: a small step runs along both
+    # Front and back stand out a little below the rounded edge: a step runs along both, with a light rim.
+    # In front it ends at the shoulders in a slope
     if m.hero:
-        rim = case(73.95, 75.6, -1.0) - case(73.0, 76.0, 0.3)
-        for x0, x1, s in ((-69.0, -19.4, 1), (35.0, 69.0, 1), (-69.0, -9.8, -1), (25.9, 69.0, -1)):
-            top -= rim & block(x0, x1, 73.0, 77.0, *sorted((0.0, s * 20.0)))
+        cut_back = case(73.95, 75.6, -1.0) - case(73.0, 76.0, 0.3)
+        for x0, x1, t0, t1, s in ((-69.0, -18.84, 0, 1.19, 1), (35.15, 69.0, -0.6, 0, 1), (-69.0, -9.8, 0, 0, -1), (25.9, 69.0, 0, 0, -1)):
+            top -= cut_back & face_on(sg.Polygon([(x0, 73.95), (x1, 73.95), (x1 + t1, 75.6), (x0 + t0, 75.6)]), *sorted((0.0, s * 20.0)))
+            line = between_x(way(5, 5, back=s < 0), x0, x1)
+            rows = [(75.3, 0.57, 0.55, 0.84), (75.15, 0.38, 0.69, 0.72), (75.0, 0.27, 0.8, 0.6), (74.8, 0.27, 0.97, 0.25), (74.5, 0.27, 1.0, 0.0), (74.34, 0.27, 0.97, -0.25), (74.34, 0.27, 1.0, 0.0), (74.0, 0.27, 1.0, 0.0)]
+            v = np.array([[(x - nx * deep, y, z - nz * deep) for x, z, nx, nz in line] for y, deep, *_ in rows])
+            n = np.array([[(nx * out, up, nz * out) for x, z, nx, nz in line] for *_, out, up in rows])
+            k = np.arange(v.shape[0] * v.shape[1]).reshape(v.shape[:2])
+            q = np.stack([k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]], -1)
+            for part, zone in ((q[:5], "chrome"), (q[6:], "shade")):
+                part = part.reshape(-1, 4)
+                m.mesh(_outward(v.reshape(-1, 3), n.reshape(-1, 3), np.concatenate([part[:, [0, 1, 2]], part[:, [0, 2, 3]]])), zone, shade="point")
+            path = [((x, 73.95, z), (nx, 0, nz)) for x, z, nx, nz in line]
+            if t0 or t1:
+                x, lean = (x0, t0) if t0 else (x1, t1)
+                up = [((x + lean * k, 73.95 + 1.65 * k, DEEP - 1.3 + 1.3 * math.cos(a)), (0, math.sin(a), math.cos(a))) for k in (0.2, 0.45, 0.7, 0.9) for a in [math.asin(max(1.65 * k - 0.26, 0) / 1.3)]]
+                path = up[::-1] + path if t0 else path + up
+            m.mesh(bright_rim(np.array([p for p, _ in path]), np.array([o for _, o in path], float)), "chrome", shade="point")
 
     # Two planes on each side meet in a soft crease that runs from the bend of the name plate to the foot
     def flank(y, z):
@@ -423,14 +456,22 @@ def housing(m):
     crease = bend + (np.array([flank(TOP, 13.2), TOP, 13.2]) - bend) * 1.632  # on into the body, down to the plane of the lower edge
     back = foot - 0.1 * (nose + DEEP)
     rows = [(21.33, foot, nose), tuple(bend), (flank(96.65, 26.3), 96.65, 26.3), (flank(91.7, 4.0), 91.7, 4.0), (flank(85.2, -DEEP), 85.2, -DEEP), (flank(back, -DEEP), back, -DEEP), tuple(crease)]
-    round_off = (0.8, 1.05, 3.8, 2.2, 0.9, 0.5, 1.5)
+    round_off = (0.8, 1.05, 2.4, 1.8, 0.9, 0.5, 1.5)
     prism = pebble([(MID + s * u, y, z) for u, y, z in rows for s in (-1, 1)], [r for r in round_off for _ in (0, 1)], 5 if m.hero else 1)
-    v, n, f = above(prism, 73.84)
-    # The lower planes lie low over the chrome top, which they mirror. It is as light as the sky
-    for s, facing in ((1, (0.82, 0.57, 0.0)), (-1, (-0.92, 0.38, -0.04))):
-        n[n @ [0.9689 * s, 0.2468, 0.0038] > 0.9999] = np.array(facing) / np.linalg.norm(facing)
+    (v, n, f), balls = above(prism[0], 73.84), above(prism[1], 73.84, closed=False)
+    # The lower planes lie low over the chrome top, which they mirror. It is as light as the sky. They and the
+    # roof carry their light at the corners, so that what they touch leaves no dark streaks on them
+    lower = np.cross(crease - bend, bend - rows[0])
+    lower /= np.linalg.norm(lower)
+    plain = []
+    for normal, facing in ((lower, (0.83, 0.53, 0.14)), (lower * [-1, 1, 1], (-0.95, 0.3, 0.0)), ((0, 0.9763, -0.2167), (0, 0.9763, -0.2167))):
+        mine = n @ normal > 0.9995
+        n[mine] = np.array(facing) / np.linalg.norm(facing)
+        plain.append(mine[f].all(1))
+    plain = np.any(plain, axis=0)
     m.add(top, "chrome")
-    m.mesh((v, n, f), "chrome")
+    m.mesh((v, n, f[~plain]), "chrome")
+    m.mesh([(v, n, f[plain]), balls], "chrome", shade="point")
     # They run out into the top in a small hollow curve
     r, z = 1.1, np.linspace(13.2, -13.7, 8 if m.hero else 2)
     slope = np.array([1.0, 0.555, -0.1545])
@@ -450,20 +491,55 @@ def housing(m):
         rows = [(25.6, 75.0), (27.7, 68.4), (29.9, 55.05), (20.0, 55.05), (17.0, 75.0)]
         shoulder = hull([(7.72 + side * u, y, z) for u, y in rows for z in (14.8, front - (0.8 if side > 0 and y < 60 else 0))])
         m.add(soft(shoulder, [e for e in shoulder.edges() if abs(e.center().X - 7.72) > 21], 0.35), "cast")
-        # The chrome beside it curves forward, and mirrors it
-        r, t = 1.2, np.linspace(0, math.pi / 2, 6 if m.hero else 2)
-        edge = np.array([(7.72 + side * u, min(max(y, 55.3), 74.4), DEEP) for u, y in rows[:3][::side]])
-        away = np.array([side * 0.955, 0.297, 0])
-        cove = np.array([[q + away * r * (1 - math.sin(a)) + np.array([0, 0, r * (1 - math.cos(a))]) for a in t] for q in edge])
-        facing = np.tile(np.array([away * math.sin(a) + np.array([0, 0, math.cos(a)]) for a in t]), (len(edge), 1))
-        k = np.arange(len(edge) * len(t)).reshape(len(edge), len(t))
+        # The chrome beside it curls up against it, wider toward the top
+        y = np.array([55.3, 60.0, 64.0, 68.4, 71.5, 73.4, 74.0, 74.35, 74.6, 74.75, 74.83] if m.hero else [55.3, 68.4, 73.8, 74.8])
+        r = np.interp(y, [55.3, 64.0, 68.4, 73.4, 74.0, 74.35, 74.6, 74.75, 74.83], [0.3, 0.5, 0.7, 1.05, 1.05, 0.92, 0.68, 0.42, 0.15]) * (1.0 if side > 0 else 0.55)
+        foot_at = np.interp(y, [55.05, 68.4, 75.0], [29.9, 27.7, 25.6])
+        rise = np.maximum(y - 74.21, 0) / 1.3
+        plate_at = DEEP - 1.3 + 1.3 * np.sqrt(1 - rise**2)
+        turn = np.linspace(0.1, math.pi / 2, 6 if m.hero else 2)
+        v = np.array([[(7.72 + side * (w + k - k * math.cos(a)), h + 0.03 * up, z + 0.03 + k - k * math.sin(a)) for a in turn] for h, k, w, z, up in zip(y, r, foot_at, plate_at, rise)])
+        n = np.array([(side * math.cos(a) * math.sqrt(1 - up**2), up, math.sin(a) * math.sqrt(1 - up**2)) for up in rise for a in turn])
+        k = np.arange(len(n)).reshape(len(y), -1)
         q = np.stack([k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]], -1).reshape(-1, 4)
-        m.mesh(_outward(cove.reshape(-1, 3), facing, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])), "shade")
+        m.mesh(_outward(v.reshape(-1, 3), n, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])), "shade", shade="point")
+        m.mesh(blinds(side, m.hero), "cast", shade="point")
         out = np.array([side * 13.0, 2.2, 0])
         out /= np.linalg.norm(out)
         along = np.cross([0, 0, 1.0], out)
         at = np.array([7.72 + side * (27.7 + 2.2 * (68.4 - 66.3) / 13.0), 66.3, front - 3.9])
         m.mesh(place(flat(disc2d(0.75, segments=8)), at=at + out * 0.03, matrix=np.column_stack([along, [0, 0, 1.0], out])), "void", shade="point", seen="hero")
+
+
+def bright_rim(path, outward):
+    """The rounded edge of a step in a plate: rows along a path, from the ground of the step to the plate in front of it."""
+    ahead = np.gradient(path, axis=0)
+    ahead /= np.linalg.norm(ahead, axis=1, keepdims=True)
+    over = np.cross(outward, ahead)
+    over *= np.sign(over[:, 1].sum())
+    rows = [(0.09, -0.26, 0.95, 0.3), (0.08, -0.1, 0.85, 0.53), (0.04, -0.02, 0.6, 0.8), (-0.03, 0.012, 0.25, 0.97), (-0.11, 0.014, 0.0, 1.0)]
+    v = np.concatenate([path + over * a + outward * b for a, b, _, _ in rows])
+    n = np.concatenate([over * a + outward * b for _, _, a, b in rows])
+    k = np.arange(len(v)).reshape(len(rows), -1)
+    q = np.stack([k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]], -1).reshape(-1, 4)
+    return _outward(v, n, np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]))
+
+
+def blinds(side, hero):
+    """
+    Chrome beside a black shoulder mirrors it and grows dark toward it. The app only mirrors the studio, so
+    slats just over the plate keep light from it. They face the plate: nobody sees them, only the light baker does.
+    """
+    lean, high = 0.07, [55.05, 58.2, 61.4, 64.6, 67.8, 71.0, 73.4]
+    pitch, count, high = (0.475, 20, high) if hero else (0.95, 10, high[::3])
+    v = []
+    for middle in pitch * (np.arange(count) + 0.5):
+        half = pitch / 2 * np.interp(middle, [0, 2, 4, 6.5, 9.5], [0.25, 0.4, 0.36, 0.22, 0])
+        for y0, y1 in zip(high, high[1:]):
+            for y, u in ((y0, -half), (y0, half), (y1, half), (y1, -half)):
+                v.append((7.72 + side * (np.interp(y, [55.05, 68.4, 75.0], [29.9, 27.7, 25.6]) + middle + u), y, DEEP + 0.3 + (y1 - y) * lean))
+    q = np.arange(len(v)).reshape(-1, 4)
+    return _outward(np.array(v), np.tile(np.array([0, -lean, -1]) / math.hypot(lean, 1), (len(v), 1)), np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]))
 
 
 # -- Mount -----------------------------------------------------------------
@@ -487,10 +563,10 @@ def mount_outline(grow=0.0):
 def beam(hero):
     """
     The bar over the mount. Its upright face falls away in slopes to both ends, which follow the outline
-    of the chrome front, and in a steep step to the lower edge.
+    of the chrome front, and in a steep step to the lower edge. Returns the bar and that step.
     """
     high, top = BAND - PLATE, 73.45
-    run, low, r = 3.2, -0.5, 1.6
+    run, low, r = 3.2, -0.5, 2.8
     tilt = math.atan((high - low) / run)
     reach = r * math.tan(tilt / 2)
     arc = np.linspace(tilt, 0, 6 if hero else 2)
@@ -505,41 +581,43 @@ def beam(hero):
     rows = []
     for u, h, out, ahead in across:
         n = np.array([out, 0.0, ahead])
-        wall = np.array([0.0, *down])
+        wall = np.array([0.0, 0.1, 0.995])
         y = 67.32 + h / steep
-        column = [(y - 1.2 / steep, h - 1.2, wall), *((y + corner_cut - small * math.sin(lean * (1 - t)), h - small + small * math.cos(lean * (1 - t)), between(wall, n, np.array([t]))[0]) for t in turn)]
+        ground = min(h - 0.4, -0.3)
+        column = [(67.32 + ground / steep, ground, wall), *((y + corner_cut - small * math.sin(lean * (1 - t)), h - small + small * math.cos(lean * (1 - t)), between(wall, n, np.array([t]))[0]) for t in turn)]
         for t in turn:
             q = between(n, np.array([0.0, 1, 0]), np.array([t]))[0]
             column.append((top - edge + edge * math.sin(t * math.pi / 2), h - edge + edge * math.cos(t * math.pi / 2), q))
         column.append((top, 25.9 - PLATE, np.array([0.0, 1, 0])))
-        rows.append([(u, max(y, 67.2), PLATE + z, q) for y, z, q in column])
+        rows.append([(u, y, PLATE + z, q) for y, z, q in column])
     v, n = [], []
     for side in (-1, 1):
         for column in rows if side < 0 else rows[::-1]:
             v += [(CENTRE + side * (half_width(y) - u), y, z) for u, y, z, _ in column]
             n += [q * [side, 1, 1] for *_, q in column]
     k = np.arange(len(v)).reshape(2 * len(rows), -1)
-    q = np.stack([k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]], -1).reshape(-1, 4)
-    return _outward(np.array(v), np.array(n), np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]))
+    q = np.stack([k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]], -1)
+    return [_outward(np.array(v), np.array(n), np.concatenate([a[:, [0, 1, 2]], a[:, [0, 2, 3]]])) for a in (q[:, 1:].reshape(-1, 4), q[:, 0])]
 
 
 def mount(m):
     # Black mirror box behind the chrome front. Its sides run almost straight up to the shoulders
     box = [(CENTRE + s * w, y) for s, rows in ((1, ((54.9, 30.45), (41.0, 31.6), (34.0, 31.8), (30.0, 31.5))), (-1, ((30.0, 31.5), (34.0, 31.8), (41.0, 31.6), (54.9, 30.45)))) for y, w in rows]
-    lower = face_on(sg.Polygon(box).buffer(-0.01).union(mount_outline(-0.2).intersection(sg.box(-60, 0, 60, 45))), 13.5, 26.0)
-    m.add(soft(lower, [e for e in lower.edges() if abs(e.center().Z - 26.0) < 0.01 and e.center().Y > 41], 0.3), "cast")
+    ring = [(CENTRE + w, y, 25.9) for y, w in SIDE] + [(CENTRE, 2.1, 25.9)] + [(CENTRE - w, y, 25.9) for y, w in reversed(SIDE)]
+    curve = Spline(*ring)
+    round_foot = sg.Polygon([(p.X, p.Y) for p in curve.positions([float(t) for t in np.linspace(0, 1, 161 if m.hero else 41)])])
+    lower = sg.Polygon(box).buffer(-0.01).union(round_foot.buffer(-0.2, 8).intersection(sg.box(-60, 0, 60, 45))).simplify(0.01)
+    m.mesh(place(slab(lower, 12.5, edge=0.3, steps=2), at=(0, 0, 13.5)), "cast")
     m.add(face_on(mount_outline(-0.3).intersection(sg.box(-60, 54, 60, 73.2)), 13.5, 26.0), "cast")
 
-    ring = [(CENTRE + w, y, 25.9) for y, w in SIDE] + [(CENTRE, 2.1, 25.9)] + [(CENTRE - w, y, 25.9) for y, w in reversed(SIDE)]
-    face = Face(Wire([Spline(*ring), Line(ring[-1], ring[0])]))
-    split = PLATE - 0.75
-    m.add(extrude(face, amount=split - 25.9, dir=(0, 0, 1)) & block(-60, 60, -5, 73.4, 20, 40), "side", fine=0.7)
-    solid = extrude(Pos(0, 0, split - 25.9) * face, amount=8.0, dir=(0, 0, 1))
-
-    front = solid & block(-60, 60, -5, 67.48, 20, PLATE)
+    face = Face(Wire([curve, Line(ring[-1], ring[0])]))
+    plate = extrude(face, amount=8.0, dir=(0, 0, 1))
+    front = plate & (block(-60, 60, -5, 67.48, 20, PLATE) + block(-60, 60, 67.0, 73.4, 20, PLATE - 0.75))
     rim = [e for e in front.edges() if abs(e.bounding_box().min.Z - PLATE) < 0.03 and abs(e.bounding_box().max.Z - PLATE) < 0.03 and e.bounding_box().max.Y - e.bounding_box().min.Y > 3]
     m.add(soft(front, rim, 0.55), "chrome", fine=0.7)
-    m.mesh(beam(m.hero), "chrome")
+    bar, foot = beam(m.hero)
+    m.mesh(bar, "chrome", shade="point")
+    m.mesh(foot, "shade", shade="point")
 
     # Raised ring with a tab around the pin that couples the aperture, then the flange of the bayonet
     sides = 40 if m.hero else 14
@@ -551,8 +629,8 @@ def mount(m):
     m.turn([(1.45, 0), (1.45, 0.35), (1.2, 0.5), (0.95, 0.5)], "bright", at=(-6.15, 61.95, SEAT), bevel=0.08, shade="point")
     m.turn([(0.87, 0), (0.87, 3.0), (0, 3.05)], "bright", at=(-6.15, 61.95, SEAT), bevel=0.12, shade="point")
     # Red dot to line the lens up with, button that frees it, screws
-    m.turn([(1.43, -0.6), (1.43, 0.85), (1.19, 1.0), (1.14, 0.85)], "bright", at=(7.65, 71.15, BAND - 0.1), bevel=0.08, shade="point")
-    m.turn([(1.16, 0.82), (0, 0.9)], "bead", at=(7.65, 71.15, BAND - 0.1), bevel=0, shade="point")
+    m.turn([(1.43, -0.6), (1.43, 0.85), (1.15, 1.0), (1.06, 0.85)], "bright", at=(7.65, 71.15, BAND - 0.1), bevel=0.08, shade="point")
+    m.turn([(1.08, 0.82), (0, 0.9)], "bead", at=(7.65, 71.15, BAND - 0.1), bevel=0, shade="point")
     m.turn([(3.25, 0), (3.25, 1.5), (2.55, 2.9), (2.45, 3.0)], "bright", at=(30.25, 60.74, PLATE), bevel=0.05, teeth=(24, 0.65, -1.0, 4.0, "v") if m.hero else None)
     m.turn([(2.5, 2.6), (2.5, 3.1), (2.2, 3.25), (0, 3.1)], "turned", at=(30.25, 60.74, PLATE), bevel=0.05)
     for x, turn in ((27.9, 12), (-12.5, 40)):
@@ -642,8 +720,9 @@ def front_controls(m):
     carrier = block(-22.0, -8.2, 1.35, 11.5, 13.5, 27.0)
     carrier = soft(carrier, [e for e in carrier.edges() if e.center().X < -21.9 or e.center().Y < 1.4], 0.8)
     m.add(carrier, "cast")
-    m.turn([(3.7, -0.4), (3.7, 1.75), (3.5, 1.95), (2.7, 1.95)], "plastic", at=(-21.9, 6.1, 21.7), axis="-x", bevel=0.12)
-    m.turn([(2.8, 1.5), (2.8, 10.4), (2.5, 10.75), (0, 10.75)], "bright", at=(-21.9, 6.1, 21.7), axis="-x", bevel=0.12, marks=0.1)
+    m.turn([(3.7, -0.4), (3.7, 2.1), (3.5, 2.3), (2.7, 2.3)], "plastic", at=(-21.9, 6.1, 21.7), axis="-x", bevel=0.12)
+    m.turn([(2.85, 1.2), (2.85, 11.2)], "bright", at=(-21.9, 6.1, 21.7), axis="-x", bevel=0, marks=0, shade="point", segments=72 if m.hero else None)
+    m.turn([(2.85, 11.2), (2.6, 11.45), (0, 11.45)], "bright", at=(-21.9, 6.1, 21.7), axis="-x", bevel=0, marks=0, shade="point", segments=72 if m.hero else None)
 
     # Two sockets for flash leads: cups with a broad bevel on the rim, square to the side of the box
     def square_to(y):
@@ -697,22 +776,20 @@ def lugs(m):
 
 
 def shoe(m):
-    x, floor = 8.1, 92.85
+    x, floor = 8.1, 93.1
     # Black wedge between the sloping roof and the level shoe
-    points = [(x + s * w, y, z) for s in (-1, 1) for w, y, z in ((10.0, 91.95, 4.3), (10.0, 91.95, -13.2), (10.15, 85.0, -DEEP - 0.15), (10.0, 90.9, 4.3), (10.15, 85.0, -13.0))]
+    points = [(x + s * w, y, z) for s in (-1, 1) for w, y, z in ((10.0, 92.1, 4.2), (10.0, 92.1, -13.1), (10.15, 85.0, -DEEP - 0.15), (10.0, 90.9, 4.3), (10.15, 85.0, -13.0))]
     wedge = hull(points)
     wedge = soft(wedge, [e for e in wedge.edges() if e.bounding_box().max.Z < -13 and e.length > 3], 0.6)
     m.add(wedge, "plastic")
 
     # The shoe, folded from one sheet: a floor whose front and rear edges are bent down, and two rails
     front, rear, half, wall = 4.9, -12.7, 10.5, 0.7
-    m.mesh(place(slab(sg.box(x - half + 0.75, rear + 0.3, x + half - 0.75, front - 0.3), 0.75, edge=0.12), at=(0, floor - 0.75, 0), matrix=UP), "sheet")
-    for z0, z1, low in ((front - 1.2, front, 0.95), (rear - 0.1, rear + 1.0, 1.0)):
-        lip = block(x - half + 0.85, x + half - 0.85, floor - low, floor + 0.01, z0, z1)
-        outer = z1 if z1 == front else z0
-        m.add(soft(lip, [e for e in lip.edges() if abs(e.center().Z - outer) < 0.1 and e.length > 5 and e.center().Y > floor - 0.1], 0.5), "sheet")
+    sheet = block(x - half + 0.8, x + half - 0.8, floor - 0.75, floor, rear - 0.1, front)
+    sheet += block(x - half + 0.8, x + half - 0.8, floor - 1.5, floor - 0.4, front - 1.4, front) + block(x - half + 0.8, x + half - 0.8, floor - 1.1, floor - 0.4, rear - 0.1, rear + 1.2)
+    m.add(soft(sheet, [e for e in sheet.edges() if e.length > 5 and e.center().Y > floor - 0.1 and (e.center().Z > front - 0.1 or e.center().Z < rear)], 0.85), "sheet")
     for side in (-1, 1):
-        r, high = 1.25 - wall / 2, 96.1 - wall / 2
+        r, high = 1.25 - wall / 2, 96.25 - wall / 2
         edge = half - wall / 2
         steps = 6 if m.hero else 2
         bend = [(edge - r + r * math.cos(a), high - r + r * math.sin(a)) for a in np.linspace(math.pi / 2, 0, steps)]
@@ -729,7 +806,7 @@ def shoe(m):
         leaf = sg.LineString([(1.8, floor + 0.05), (0.2, floor + 0.35), (-4.2, floor + 1.55), (-8.6, floor + 0.35), (-10.2, floor + 0.05)]).buffer(0.13, 4, cap_style=2)
         u0, u1 = (6.9, 9.7) if side > 0 else (-9.7, -6.9)
         m.add(extrude(solid2d(leaf, Plane(origin=(x + u0, 0, 0), x_dir=(0, 0, 1), z_dir=(-1, 0, 0))), amount=u1 - u0, dir=(1, 0, 0)), "sheet", seen="hero")
-    m.turn([(0.98, 0), (0.98, 1.75), (0, 1.8)], "turned", at=(x - 0.05, floor, 2.6), axis="y", bevel=0.12, shade="point")
+    m.turn([(0.98, 0.06), (0.98, 0.5), (0.98, 1.75), (0, 1.8)], "turned", at=(x - 0.05, floor, 2.6), axis="y", bevel=0.12, shade="point")
 
 
 # -- Winding, release, frame counter -----------------------------------------
@@ -747,11 +824,13 @@ def wind_side(m):
     solid = plan(tip, 75.9, 81.25)
     m.add(soft(solid, edges_at(solid, 81.25), 0.6), "plastic")
 
-    # Hub with the release in its middle: a polished cone, a flat rim, a polished dish, and the button standing out of it
+    # Hub with the release in its middle: one polished cone that leans in toward the flat top and has a narrow bevel
+    # along its lower edge, then a polished dish, and the button standing out of it
     at = (x, TOP, z)
     m.turn([(7.55, 2.4), (7.55, 2.9)], "void", at=at, axis="y", bevel=0)
-    m.turn([(8.0, 2.78), (7.8, 5.0), (7.5, 5.75), (7.05, 6.2)], "bright", at=at, axis="y", bevel=0.14, marks=0.15)
-    m.turn([(7.12, 5.9), (7.05, 6.25), (5.92, 6.25), (5.86, 6.0)], "turned", at=at, axis="y", bevel=0.05)
+    m.turn([(7.6, 2.87), (7.92, 2.87), (8.2, 3.95)], "bright", at=at, axis="y", bevel=0.03, marks=0, shade="point")
+    m.turn([(8.2, 3.95), (7.66, 6.27), (7.62, 6.3)], "bright", at=at, axis="y", bevel=0, marks=0, shade="point")
+    m.turn([(7.62, 6.3), (5.92, 6.3), (5.86, 6.0)], "turned", at=at, axis="y", bevel=0.05)
     m.turn([(5.9, 6.0), (5.8, 6.02), (5.1, 5.45), (4.4, 5.05), (3.7, 4.85)], "bright", at=at, axis="y", bevel=0.1, marks=0.15)
     m.turn([(3.8, 4.8), (3.2, 4.8)], "void", at=at, axis="y", bevel=0)
     m.turn([(3.35, 4.6), (3.35, 7.15), (3.12, 7.35), (1.95, 7.35), (1.66, 7.05), (1.6, 5.4)], "turned", at=at, axis="y", bevel=0.1)
@@ -869,7 +948,7 @@ def rewind_side(m):
     count = 10 if m.hero else 3
     for i in range(count):
         w0, w1 = (shift - half + 2 * half * (i + k) / count for k in (0, 1))
-        on([(u, w) for u in (8.4, 8.75, 9.1, 9.45) for w in (w0, w1)], "side", 0.05)
+        on([(u, w) for u in (8.4, 8.75, 9.1, 9.45) for w in (w0, w1)], "shade", 0.05)
     on([(u, w) for w in (shift - half, shift + half) for u in (8.33, 8.47)], "void", 0.06)
     # Maker's name, read from the back of the camera
     for text, x0, x1, dz in (("MINOLTA", 41.6, 28.7, -4.97), ("CAMERA", 41.3, 28.7, -7.8), ("CO.,LTD.", 41.6, 30.1, -10.7)):
@@ -938,7 +1017,8 @@ def underneath(m):
         thread = [(3.4, -0.1)]
         for i in range(6):
             thread += [(3.0, -0.6 - 0.95 * i), (3.35, -1.05 - 0.95 * i)]
-        m.turn([*thread, (3.0, -6.2), (0, -6.2)], "brass", at=(x, 0, z), axis="-y", bevel=0, shade="point", segments=48)
+        m.turn([*thread, (3.0, -6.2)], "brass", at=(x, 0, z), axis="-y", bevel=0, shade="point", segments=48)
+        m.turn([(3.1, -5.0), (0, -5.0)], "void", at=(x, 0, z), axis="-y", bevel=0)
     else:
         m.turn([(3.4, 0.06), (0, 0.06)], "void", at=(x, 0, z), axis="-y", bevel=0)
 
@@ -952,17 +1032,17 @@ def underneath(m):
 
     # Switch of the meter
     x, z = 35.45, 0.88
-    m.turn([(5.67, 0), (5.67, 0.55), (5.3, 0.85), (5.0, 0.75), (4.95, 0.45)], "gloss", at=(x, 0, z), axis="-y", bevel=0.1)
-    m.mesh(label(disc2d(5.05), (x, -0.45, z), "-y", lift=0), "turned")
-    m.mesh(place(pyramids(disc2d(4.95, inner=2.75), 0.8, 0.27, 0.0), at=(x, -0.47, z), axis="-y"), "turned", shade="point", seen="hero")
-    m.turn([(2.72, 0.4), (2.72, 0.85), (0, 0.9)], "dialink", at=(x, 0, z), axis="-y", bevel=0.06, shade="point")
+    m.turn([(5.67, 0), (5.67, 0.6), (5.5, 0.85), (5.28, 0.8), (5.2, 0.45)], "gloss", at=(x, 0, z), axis="-y", bevel=0.1)
+    m.mesh(label(disc2d(5.3), (x, -0.45, z), "-y", lift=0), "turned")
+    m.mesh(place(pyramids(disc2d(5.2, inner=2.75), 0.8, 0.27, 0.0), at=(x, -0.47, z), axis="-y"), "turned", shade="point", seen="hero")
+    m.turn([(2.72, 0.4), (2.72, 0.85), (0, 0.9)], "dialwhite", at=(x, 0, z), axis="-y", bevel=0.06, shade="point")
     line = shapely.affinity.rotate(sg.box(0.0, -0.2, 2.7, 0.2), 57, origin=(0, 0))
     m.mesh(label(line, (x, -0.9, z), "-y"), "dialorange", shade="point")
-    for text, x0, x1, dz in (("B.C.", 26.6, 30.4, 6.2), ("OFF", 33.27, 37.7, 8.88), ("ON", 41.4, 45.0, 6.18)):
-        m.mesh(label(fitted(text, x1 - x0, 2.4, 0.32, 0.24), ((x0 + x1) / 2, 0, dz), "-y"), "ink", shade="point")
+    for text, x0, x1, dz, gap in (("B.C.", 26.6, 30.4, 6.2, 0.02), ("OFF", 33.27, 37.7, 8.88, 0.24), ("ON", 41.4, 45.0, 6.18, 0.24)):
+        m.mesh(label(fitted(text, x1 - x0, 2.4, 0.34, gap), ((x0 + x1) / 2, 0, dz), "-y"), "ink", shade="point")
     # Stamped without paint: a dark and a light edge
-    for shift, zone in ((0.07, "black"), (-0.07, "sheet")):
-        shape = fitted("JAPAN", 12.0, 2.58, 0.13, 0.3)
+    for shift, zone, stroke in ((0.05, "shade", 0.26), (-0.07, "sheet", 0.2)):
+        shape = fitted("JAPAN", 12.0, 2.58, stroke, 0.3)
         m.mesh(label(shape, (7.75 + shift, 0 if shift > 0 else -0.02, 11.05 + shift), "-y"), zone, shade="point", seen="hero")
 
     # Rewind button in its hollow
@@ -1073,7 +1153,7 @@ def lens(m):
     on(around(cut("m", 2.2, 0.3, width=0.9), 29.44, 16.55, at_angle=90 - 19.65))
     outline = grip_outline() if m.hero else sg.Point(0, 0).buffer(31.0, 12)
     m.mesh(place(slab(outline.difference(sg.Point(0, 0).buffer(26.5, 24)), 7.5, edge=0.45, steps=2), at=(AX, AY, f + 21.9)), "barrel", shade="point")
-    turn([(30.9, 29.2), (30.6, 29.6), (29.1, 30.95), (28.9, 31.1)], bevel=0.12)
+    turn([(30.0, 29.2), (30.9, 29.2), (30.6, 29.6), (29.1, 30.95), (28.9, 31.1)], bevel=0.12)
     turn([(29.0, 31.02), (29.0, 31.4), (28.75, 31.6), (28.0, 31.62)], "rim", bevel=0.08, shade="point")
     # Fixed front ring
     turn([(28.6, 31.4), (27.75, 31.65), (27.75, 32.35), (27.3, 32.8), (26.6, 32.85)], bevel=0.08)
@@ -1090,7 +1170,8 @@ def lens(m):
         funnel += [(r, h), (r - 0.44, h - 0.12)]
         r, h = r - 0.5, h - 0.65
     turn([*funnel, (18.95, 29.2), (18.1, 28.15), (17.7, 28.05)], "inner", bevel=0.03, marks=0.4, segments=72 if m.hero else 24)
-    m.lens(Glass(at=(AX, AY, f + 28.05), radius=18.0, bulge=2.5, depth=32, iris=15.0, blades=6, coats=("#93a293", "#e4e6bc", "#94979b"), strength=1.3))
+    # The glass reaches on under its ring, so that the discs inside it are as wide as in the photos
+    m.lens(Glass(at=(AX, AY, f + 25.63), radius=25.0, bulge=4.82, depth=14, iris=18.5, blades=6, coats=("#93a293", "#e4e6bc", "#94979b"), strength=1.3))
 
     # Name ring
     s, h = 0.32, 2.05
