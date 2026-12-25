@@ -278,13 +278,17 @@ export function Stage() {
     const at = fromScreen(x, y + drift * flight + entrance, distance, view.scroll, m);
     group.current.position.set(at.x, at.y, at.z);
     group.current.scale.setScalar(Math.max(0.0001, size * now.here.value * mix(1, near / ideal, flight)));
-    group.current.rotation.set(spin.pitch * flight, yaw, 0);
+    const pitch = spin.pitch * flight;
+    group.current.rotation.set(pitch, yaw, 0);
     model.current.scale.setScalar(unit);
     model.current.position.set(-middle[0] * unit, -middle[1] * unit, -middle[2] * unit);
 
     const glow = smooth(0.12, 0.95, out) * now.dim.value * now.here.value;
     material.grounded = 1 - smooth(0, 0.3, out);
     material.glow = glow * (theme === "light" ? 0.14 : 0.4);
+    // Only the light studio is dark where the viewer stands. Rings and barrels need that shade to look round
+    const facing = Math.max(Math.abs(Math.sin(pitch)), Math.cos(pitch) * Math.max(Math.abs(Math.sin(yaw)), Math.abs(Math.cos(yaw))));
+    material.card = theme === "light" && look.template !== "lens" ? flight * smooth(0.885, 0.97, facing) : 0;
     if (lift.id !== null) lift.amount = smooth(0, 0.3, out);
 
     const ratio = viewport.dpr;

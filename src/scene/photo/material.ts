@@ -109,6 +109,7 @@ uniform vec3 uMiddle;
 uniform samplerCube uGel;
 uniform float uGelTop;
 uniform float uGlow;
+uniform float uCard;
 uniform sampler3D uField; // the item itself: distance to the nearest part, its zone, how open it lies
 uniform vec4 uFieldAt;    // lowest corner, cells per mm
 uniform vec3 uFieldSize;
@@ -139,6 +140,21 @@ vec3 radiance(vec3 dir, float rough) {
   return textureLod(uEnv, dir + vRoom, lodOf(rough, uEnvTop)).rgb * (uEnvPower * (1.0 - gap));
 }
 vec3 irradiance(vec3 n) { return textureLod(uEnv, n, uEnvTop).rgb * uEnvPower; }
+
+#ifdef HERO
+/**
+ * Facing the viewer squarely, metal would mirror nothing but the dark room they stand in. For a shot like
+ * that a photographer holds a white card around the lens.
+ */
+vec3 mirrored(vec3 dir, float rough, float metal) {
+  vec3 light = radiance(dir, rough), d = dir + vRoom;
+  if (uCard * metal * d.z < 0.001) return light;
+  vec2 at = d.xy / max(d.z, 0.15), size = vec2(0.9, 0.44);
+  float soft = 0.08 + 0.9 * rough;
+  vec2 on = 1.0 - smoothstep(size - soft, size + soft, abs(at));
+  return light + uCard * metal * on.x * on.y * (0.72 + 0.55 * at.y);
+}
+#endif
 
 /** How much of a reflection escapes, given the cone of open sky around \`bent\`. */
 float escape(vec3 r, vec3 bent, float open, float rough) {
@@ -423,7 +439,7 @@ void main() {
     float traced = coat > 0.0 ? 0.0 : polished;
     // Satin metal shows that something is there, not what it is
     vec3 inWay = mix(near, met, traced * smoothstep(0.3, 0.18, rough));
-    vec3 image = mix(inWay, radiance(r, rough), mix(seen, free * horizon, traced));
+    vec3 image = mix(inWay, mirrored(r, rough, metal), mix(seen, free * horizon, traced));
 #else
     vec3 image = mix(near, radiance(r, rough), seen);
 #endif
@@ -437,7 +453,7 @@ void main() {
       for (int i = 0; i < 4; i++) {
         float t = i < 2 ? (i == 0 ? -0.13 : 0.13) : (i == 2 ? -0.32 : 0.32);
         vec3 ri = reflect(-toEye, normalize(n + across * t));
-        image += mix(inWay, radiance(ri, wide), mix(escape(ri, bent, open, wide), free * horizon, traced)) * (i < 2 ? 0.21 : 0.12);
+        image += mix(inWay, mirrored(ri, wide, metal), mix(escape(ri, bent, open, wide), free * horizon, traced)) * (i < 2 ? 0.21 : 0.12);
       }
     }
 #endif
@@ -573,6 +589,7 @@ export class PhotoMaterial extends ShaderMaterial {
         uShade: { value: LIT },
         uMiddle: { value: new Vector3() },
         uGlow: { value: 0 },
+        uCard: { value: 0 },
         uField: { value: EMPTY },
         uFieldAt: { value: new Vector4(0, 0, 0, 1) },
         uFieldSize: { value: new Vector3(1, 1, 1) },
@@ -633,6 +650,11 @@ export class PhotoMaterial extends ShaderMaterial {
 
   set glow(value: number) {
     this.uniforms.uGlow.value = value;
+  }
+
+  /** How much of a white card is held up around the viewer, 0 to 1. */
+  set card(value: number) {
+    this.uniforms.uCard.value = value;
   }
 }
 
