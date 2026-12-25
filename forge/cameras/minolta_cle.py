@@ -14,7 +14,7 @@ ZONES = {
     "foot": "anodised#3e413d",
     "door": "satin-black#2f3636",
     "control": "satin-black#2a2a2c",
-    "skin": "crumpled@1*1.2#303635",
+    "skin": "crumpled@1.1*1.2#3a4140",
     "trim": "matte-black",
     # Black plastic: smooth on the timer plate and the dial, polished on the lever and the frame behind
     "panel": "satin-black~0.60#2d3230",

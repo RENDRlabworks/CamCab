@@ -20,7 +20,7 @@ ZONES = {
     "shoe": "chrome-clean#d6d6e0",
     "bright": "chrome-bright#e3e1e5",
     "steel": "nickel",
-    "skin": "leatherette@0.72*1.1#353437",
+    "skin": "leatherette@0.62*0.7#353437",
     "strip": "gloss-black#414045",
     "box": "plastic-smooth#2f2936",
     "door": "enamel-new",

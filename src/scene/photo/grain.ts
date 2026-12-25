@@ -81,8 +81,8 @@ interface Recipe {
 }
 
 const RECIPES: Record<Grain, Recipe> = {
-  // Leitz vulcanite: a net of thin raised lines with shallow hollows between them
-  shark: { cells: [22, 19], jitter: 0.8, warp: 0.35, sharp: 6.5, fold: -0.65, swell: -0.4, level: 0.02, merge: 0.35, lying: 0.1, lean: 60, stretch: 1.15, broken: 0.3, wrinkle: 0.22, relief: 0.17, soft: 1.3, dark: 1.4 },
+  // Leitz vulcanite: a fine, crumpled net of thin raised lines
+  shark: { cells: [26, 24], jitter: 0.8, warp: 1, sharp: 6.5, fold: -0.7, swell: -0.3, level: 0.02, merge: 0.5, lying: 0.1, lean: 60, stretch: 1.15, broken: 0.4, wrinkle: 0.8, relief: 0.2, soft: 0.9, dark: 1.4 },
   // Swollen upright pebbles, as on the twin lens reflexes
   pebble: { cells: [36, 26], jitter: 0.85, warp: 0.82, sharp: 3.8, fold: 0.27, swell: 0.7, merge: 0.31, lying: 0, broken: 0.15, wrinkle: 0.07, relief: 0.28, soft: 1.5, holes: 0.6, line: 0.07, pores: 0.2, dark: 1.7 },
   // Coarse hide: domed lumps with deep, short folds that lean
@@ -93,16 +93,16 @@ const RECIPES: Record<Grain, Recipe> = {
   dimple: { cells: [26, 26], jitter: 0.5, warp: 0.45, sharp: 3, fold: 0, swell: 0, merge: 0, lying: 0, broken: 0, wrinkle: 0.06, relief: 0.2, soft: 1.8, dents: 0.78, deep: 0.8, bricks: true, dark: 0.4 },
   // Leatherette of the Canonet: level rows of small upright pads
   bark: { cells: [32, 21], jitter: 0.75, warp: 0.55, sharp: 2.8, fold: 0.9, swell: 0.2, merge: 0.3, lying: 0.35, lean: 0, broken: 0.2, wrinkle: 0.12, relief: 0.24, soft: 2.2, holes: 0.05, line: 0.12, dark: 1.3 },
-  // Thin upright cords, crackled and speckled
-  cord: { cells: [18, 13], jitter: 0.3, warp: 0.65, sharp: 2.8, fold: 0.12, swell: 0.2, merge: 0.3, lying: -2.2, broken: 0.35, wrinkle: 1, relief: 0.17, soft: 1.3, line: 0.24, dark: 0.5, speck: 0.25 },
+  // Upright cords cut across into small pads, crackled and speckled
+  cord: { cells: [15, 13], jitter: 0.3, warp: 0.4, sharp: 2.8, fold: 0.35, swell: 0.2, merge: 0.3, lying: -0.4, broken: 0.35, wrinkle: 1.2, relief: 0.17, soft: 1.05, line: 0.35, dark: 0.5, speck: 0.25 },
   // Soft leather of later cameras: a net of low, rounded veins with fine wrinkles between them
   crease: { cells: [17, 26], jitter: 0.88, warp: 1.1, sharp: 5, fold: -0.7, swell: -0.05, level: 0.2, merge: 0.5, lying: 0, lean: 30, stretch: 1.05, broken: 0.12, wrinkle: 1.1, relief: 0.14, soft: 2.4, dark: 2 },
   // Moulded covering of the CLE: short crumpled ridges that rise to the right
-  crumple: { cells: [17, 26], jitter: 0.88, warp: 0.9, sharp: 3.2, fold: -0.6, swell: -0.05, level: 0.2, merge: 0.65, lying: 0.1, lean: 42, stretch: 1.5, broken: 0.55, wrinkle: 0.7, relief: 0.24, soft: 2.2, dark: 1.5 },
+  crumple: { cells: [19, 28], jitter: 0.88, warp: 0.9, sharp: 2.6, fold: -0.75, swell: -0.05, level: 0.2, merge: 0.65, lying: 0.5, lean: 30, stretch: 1.8, broken: 0.45, wrinkle: 0.35, relief: 0.24, soft: 2.4, holes: 0.6, line: 0.05, dark: 1.5 },
   // Coarse leatherette of the Autocord: upright lumps that lean, with long folds between them
   lump: { cells: [16, 11], jitter: 0.9, warp: 0.9, sharp: 3, fold: 1, swell: 0.35, level: 0.84, merge: 0.35, lying: 0.35, lean: 104, stretch: 1.4, broken: 0.15, wrinkle: 0.3, relief: 0.32, soft: 2, holes: 0.05, line: 0.12, dark: 1.3 },
-  // Rough covering of the SR-T: small beads in loose, level rows
-  bead: { cells: [36, 34], jitter: 0.8, warp: 0.7, sharp: 2.6, fold: 0.8, swell: 0.7, merge: 0.35, lying: 0.45, lean: 0, stretch: 1.5, broken: 0.2, wrinkle: 0.1, relief: 0.6, soft: 1.2, holes: 0.1, line: 0.1, dark: 1 },
+  // Rough covering of the SR-T: flat beads in loose, level rows
+  bead: { cells: [26, 46], jitter: 0.95, warp: 0.3, sharp: 2.6, fold: 0.8, swell: 0.7, merge: 0.5, lying: 0.5, lean: 0, stretch: 1.8, broken: 0.2, wrinkle: 0.3, relief: 0.6, soft: 0.9, holes: 0.1, line: 0.1, dark: 1.4 },
   weave: { cells: [12, 11], jitter: 0, warp: 0, sharp: 1, fold: 0, swell: 0, merge: 0, lying: 0, broken: 0, wrinkle: 0, relief: 0.5, soft: 1.5, cloth: true },
   // Texture of a moulded plastic shell
   cast: { cells: [84, 84], jitter: 1, warp: 0.5, sharp: 3, fold: 0, swell: 0.7, merge: 0.2, lying: 0, broken: 0, wrinkle: 0.3, relief: 0.2, soft: 1 },
@@ -110,6 +110,8 @@ const RECIPES: Record<Grain, Recipe> = {
   satin: { cells: [150, 150], jitter: 1, warp: 0.8, sharp: 3, fold: 0, swell: 0.4, merge: 0, lying: 0, broken: 0, wrinkle: 0.6, relief: 0.12, soft: 1, pits: 1 },
   // Signs of use on paint and metal: hairlines, dust and smudges
   used: { cells: [40, 40], jitter: 0, warp: 0, sharp: 1, fold: 0, swell: 0, merge: 0, lying: 0, broken: 0, wrinkle: 0, relief: 0.08, soft: 1.4, pits: 1, hairs: 90 },
+  // Film door of the M3: flat pads that lean, with thin sharp creases between them
+  quilt: { cells: [21, 18], jitter: 0.95, warp: 0.6, sharp: 7, fold: 0.9, swell: 0.2, level: 0.82, merge: 0.5, lying: 0.4, lean: 118, stretch: 1.5, broken: 0.25, wrinkle: 0.3, relief: 0.2, soft: 1.15, line: 0.25, dark: 1.2 },
 };
 
 const COMMON = /* glsl */ `

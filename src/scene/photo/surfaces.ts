@@ -28,7 +28,7 @@ export interface Surface {
 }
 
 /** Layers of the pattern texture. */
-export const GRAINS = ["shark", "pebble", "hide", "fine", "dimple", "cast", "satin", "bark", "crease", "lump", "bead", "weave", "cord", "used", "crumple"] as const;
+export const GRAINS = ["shark", "pebble", "hide", "fine", "dimple", "cast", "satin", "bark", "crease", "lump", "bead", "weave", "cord", "used", "crumple", "quilt"] as const;
 export type Grain = (typeof GRAINS)[number];
 
 export const SURFACES = {
@@ -76,6 +76,8 @@ export const SURFACES = {
   // Coverings
   /** Leica: hard rubber with swollen pebbles. */
   vulcanite: { colour: "#101215", rough: 0.34, grain: "shark", tile: 34, bump: 0.95 },
+  /** Flat leaning pads, as on the film door of the Leica M3. */
+  quilted: { colour: "#141517", rough: 0.34, grain: "quilt", tile: 34, bump: 0.95 },
   /** Swollen pebbles, as on the twin lens reflexes. */
   pebbled: { colour: "#121316", rough: 0.38, grain: "pebble", tile: 36, bump: 1 },
   /** Coarse hide with deep folds, as on the Mamiya C330. */

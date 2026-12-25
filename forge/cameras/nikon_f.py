@@ -17,7 +17,7 @@ ZONES = LENS_ZONES | {
     "door": "enamel-deep",
     "knob": "enamel-worn~0.84#403f3f",
     "dial": "matte-black",
-    "skin": "leatherette@1.1*1.05~0.90#0d1113",
+    "skin": "dimpled@0.9*1.2#0c0c0f",
     "silver": "aluminium#b9bdbf",
     "levertop": "plastic-grey#c4c6cb",
     "bright": "chrome-bright",

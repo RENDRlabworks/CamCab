@@ -16,7 +16,7 @@ from parts import *
 ZONES = {
     "cover": "chrome-clean#dbdce1",
     "base": "chrome-clean#d4d5df",
-    "skin": "bark@0.6*0.85#312f37",
+    "skin": "bark@0.52*0.45#2e2d33",
     "trim": "chrome-clean#dedfe3",
     "bright": "chrome-bright#f4f3f9",
     "steel": "nickel#cdcac4",

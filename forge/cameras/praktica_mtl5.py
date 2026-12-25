@@ -22,7 +22,7 @@ ZONES = {
     "cast": "satin-black~0.63#101515",
     "edge": "satin-black#3e4140",
     "gloss": "enamel-new~0.69#0b0e11",
-    "skin": "leatherette@0.58*0.9#1b1f1f",
+    "skin": "quilted@0.55*0.9~0.7#0c1010",
     "black": "matte-black#222723",
     "grain": "leatherette@0.45*0.6#3d4141",
     "plastic": "plastic-smooth",

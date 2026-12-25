@@ -13,7 +13,7 @@ ZONES = {
     "turned": "chrome-turned#c8c8cd",
     "knurl": "chrome-turned#9e9d9d",
     "skin": "vulcanite@0.75*0.92~0.84#08080b",
-    "doorskin": "vulcanite@0.85*1.4#151318",
+    "doorskin": "quilted*0.9#141517",
     "lens": "chrome-turned",
     "tube": "chrome-bright",
     "black": "matte-black",

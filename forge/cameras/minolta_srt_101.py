@@ -22,7 +22,7 @@ ZONES = {
     "shade": "chrome#8d8e95",  # chrome that only sees the parts beside it
     "cast": "satin-black~0.63#0d1114",
     "gloss": "enamel-new~0.65#0c0b10",
-    "skin": "beaded@0.85*0.42#0a0a0e",
+    "skin": "beaded@0.85*0.85#141519",
     "black": "matte-black",
     "plastic": "plastic-smooth~0.80#0b0c11",
     "face": "matte-black#212021",
