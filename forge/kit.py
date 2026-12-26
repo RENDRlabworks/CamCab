@@ -118,7 +118,7 @@ class Model:
         for one in shape if isinstance(shape, (list, tuple)) else [shape]:
             v, n, f = tessellate(one, linear, angular, smallest)
             if len(f) and not self._tiny(v):
-                self.parts.append(Part(zone, v, n, f, seen, shade))
+                self.parts.append(Part(zone, *_joined(v, n, f), seen, shade))
 
     def mesh(self, mesh, zone: str, *, seen="both", shade="atlas", turned=None):
         """A (vertices, normals, faces) triple, or a list of them."""
@@ -127,7 +127,7 @@ class Model:
         self._check(zone)
         for v, n, f in mesh if isinstance(mesh, list) else [mesh]:
             if len(f) and not self._tiny(np.asarray(v)):
-                self.parts.append(Part(zone, np.asarray(v, float), np.asarray(n, float), np.asarray(f, int), seen, shade, turned))
+                self.parts.append(Part(zone, *_joined(np.asarray(v, float), np.asarray(n, float), np.asarray(f, int)), seen, shade, turned))
 
     def turn(self, profile, zone: str, at=(0, 0, 0), axis="z", *, marks=0.5, seen="both", shade=None, segments=None, **options):
         """
@@ -257,6 +257,18 @@ def place(mesh, at=(0, 0, 0), axis="z", turn=0.0, scale=1.0, matrix=None):
     if np.linalg.det(r) < 0:
         f = np.asarray(f)[:, ::-1]  # a mirror turns every triangle inside out
     return (np.asarray(v) * scale) @ r.T + np.asarray(at, float), np.asarray(n) @ r.T, f
+
+
+def _joined(v, n, f):
+    """
+    Makes one of all points that lie in the same place and face the same way. A surface that
+    hangs together gets its light in one piece, and one that does not shows a seam at every triangle.
+    """
+    key = np.round(np.column_stack([v * 5000, n * 200])).astype(np.int64)
+    _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    f = back.reshape(-1)[f]
+    whole = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])
+    return v[first], n[first], f[whole]
 
 
 def merge(meshes):

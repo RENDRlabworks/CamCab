@@ -4,6 +4,7 @@ import { reviveEntry, type Entry } from "./catalogue";
  * localStorage layout
  *   <ns>:entries        JSON array of records, newest first
  *   <ns>:photo:<id>     one compressed photo as a data URL
+ *   <ns>:samples        demo only: how many samples the rack was given
  *
  * Photos sit under their own keys so editing a name never rewrites megabytes.
  */
@@ -30,6 +31,7 @@ export function setNamespace(name: string) {
 
 export const entriesKey = () => `${ns}:entries`;
 const photoKey = (id: string) => `${ns}:photo:${id}`;
+const samplesKey = () => `${ns}:samples`;
 
 function read(key: string): string | null {
   try {
@@ -58,7 +60,16 @@ function write(key: string, value: string | null) {
 }
 
 /** True once anything was saved, even if the list is empty again. */
-export const hasEntries = () => read(entriesKey()) !== null;
+const hasEntries = () => read(entriesKey()) !== null;
+
+/** How many samples the demo rack was given so far. The first racks got 26 and did not note it. */
+export function samplesGiven(): number {
+  return hasEntries() ? Number(read(samplesKey())) || 26 : 0;
+}
+
+export function noteSamples(count: number) {
+  write(samplesKey(), String(count));
+}
 
 export function loadEntries(): Entry[] {
   const text = read(entriesKey());

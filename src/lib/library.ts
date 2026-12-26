@@ -38,6 +38,7 @@ const ALL: Known[] = [
   { id: "olympus-om1", make: "Olympus", model: "OM-1", year: 1973, template: "slr", makers: ["olympus"], fits: /^om1n?(md)?$/ },
   { id: "pentax-k1000", make: "Pentax", model: "K1000", year: 1976, template: "slr", makers: PENTAX, fits: /^k1000(se)?$/, typical: true },
   { id: "minolta-srt-101", make: "Minolta", model: "SR-T 101", year: 1966, template: "slr", makers: ["minolta"], fits: /^srt101b?$/ },
+  { id: "minolta-x-370", make: "Minolta", model: "X-370", year: 1984, template: "slr", makers: ["minolta"], fits: /^x370$/ },
   { id: "praktica-mtl5", make: "Praktica", model: "MTL 5", year: 1983, template: "slr", makers: ["pentacon", "praktica"], fits: /^mtl5b?$/ },
   { id: "leica-m3", make: "Leica", model: "M3", year: 1954, template: "rangefinder", makers: LEITZ, fits: /^m3(ss|ds|singlestroke|doublestroke)?$/ },
   { id: "leica-m6", make: "Leica", model: "M6", year: 1984, template: "rangefinder", makers: LEITZ, fits: /^m6(classic|ttl)?$/ },
@@ -123,6 +124,13 @@ const focalLength = (text: string) => {
   return mm ? Number(mm[1]) : null;
 };
 
+/** How alike two model names start. A series shares the letters in front, like X-300 and X-370. */
+function alike(a: string, b: string): number {
+  const [x, y] = [a, b].map((name) => /^[a-z]*/.exec(name)![0]);
+  if (!x || x[0] !== y[0]) return 0;
+  return x === y ? 1 : 0.5;
+}
+
 export function bodyFor(entry: Name & { template: Template; year: number | string | null }): Body {
   const known = recognise(entry);
   if (known?.template === entry.template) return { model: known, names: "all" };
@@ -134,8 +142,9 @@ export function bodyFor(entry: Name & { template: Template; year: number | strin
   let most = -Infinity;
   for (const model of LIBRARY) {
     if (model.template !== entry.template) continue;
-    const related = without(model.makers, text) !== null;
-    let score = (related ? 3 : 0) + (model.typical ? 1.6 : 0);
+    const rest = without(model.makers, text);
+    const related = rest !== null;
+    let score = (related ? 3 + alike(rest, plain(model.model)) : 0) + (model.typical ? 1.6 : 0);
     if (year) score -= Math.min(Math.abs(year - model.year) / 9, 3);
     if (focal && model.focal) score -= 4 * Math.abs(Math.log2(focal / model.focal));
     if (score > most) {

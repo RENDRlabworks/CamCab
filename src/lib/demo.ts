@@ -1,11 +1,12 @@
 import type { Entry, Template } from "./catalogue";
 import { recognise } from "./library";
 
-/** Sample shelf for /?demo. It lives under its own storage keys. */
+/** Sample shelf for /?demo. It lives under its own storage keys. Newest first: a new sample goes on top. */
 
 type Row = [make: string, model: string, year: number | null, Template];
 
 const ROWS: Row[] = [
+  ["Minolta", "X-370", 1984, "slr"],
   ["Nikon", "FM2", 1982, "slr"],
   ["Rollei", "Rolleiflex 2.8F", 1960, "tlr"],
   ["Leica", "M3", 1954, "rangefinder"],
@@ -34,9 +35,10 @@ const ROWS: Row[] = [
   ["Praktica", "MTL 5", 1983, "slr"],
 ];
 
-export function demoEntries(): Entry[] {
-  return ROWS.map(([make, model, year, template], i) => ({
-    id: `demo-${i + 1}`,
+/** The samples this rack was not given yet, going by how many it had before. */
+export function demoEntries(given: number): Entry[] {
+  return ROWS.slice(0, Math.max(ROWS.length - given, 0)).map(([make, model, year, template], i) => ({
+    id: `demo-${ROWS.length - i}`,
     make,
     model,
     year,

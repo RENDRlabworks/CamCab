@@ -141,6 +141,8 @@ export const DARK_STUDIO: Studio = {
     { at: [2.7, -0.3, 2.6], size: [0.9, 1.2], soft: 0.75, colour: "#fdfcfa", power: 0.8 },
     // Round dish near the camera, which draws one crisp disc on every glass in a lens
     { at: [-1.2, 1.05, 3.0], size: [0.5, 0.5], soft: 0.16, colour: "#f8faff", power: 7.5, round: true },
+    // Card straight above, uneven like the one in front. It joins the main light to the one behind, or a sloping roof goes black
+    { at: [-0.3, 3.0, -0.45], size: [2.0, 0.85], soft: 0.75, colour: "#fefcfa", power: 1.5 },
     // Hair light from behind
     { at: [0.4, 2.8, -2.4], size: [2.2, 0.7], soft: 0.4, colour: "#ffffff", power: 2.2 },
   ],

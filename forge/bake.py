@@ -47,7 +47,7 @@ def _luminance(colour: str) -> float:
 
 def _returns(surfaces) -> tuple[dict[str, float], dict[str, bool]]:
     """
-    How much light each surface returns, and whether it is smooth bright metal. Read from the table the app uses.
+    How much light each surface returns, and whether it is smooth bright metal or glossy lacquer. Read from the table the app uses.
     "name@size*depth~shine#rrggbb" is a variation of it.
     """
     table = (HERE.parent / "src/scene/photo/surfaces.ts").read_text()
@@ -60,7 +60,8 @@ def _returns(surfaces) -> tuple[dict[str, float], dict[str, bool]]:
             raise KeyError(f"No surface called {name!r} in surfaces.ts")
         colour, rest = known[name]
         out[full] = _luminance(other or colour) + (0 if "metal: 1" in rest else 0.04)
-        shiny[full] = out[full] > 0.2 and ("grain:" not in rest or '"satin"' in rest or '"cast"' in rest)
+        lacquer = re.search(r"coatRough: (0?\.\d+)", rest)
+        shiny[full] = (out[full] > 0.2 and ("grain:" not in rest or '"satin"' in rest or '"cast"' in rest)) or (lacquer is not None and float(lacquer[1]) < 0.1)
     return out, shiny
 
 
@@ -627,7 +628,7 @@ def _bake(pool, zones, parts, shiny, size, rays, extra):
     field[live, :5], field[live, 5:], buried[live] = seen[:, :5], look(_edges, live, 16), seen[:, 5] >= 0.5
     spots = _corners(pool, PV, PN, PF, max(rays // 2, 16)) if len(PV) else np.zeros((0, 5))
     if extra:
-        # Smooth bright metal shows every error. Where something stands in its light, look again, harder
+        # What reflects sharply shows every error. Where something stands in its light, look again, harder
         plain = _place(uv, F, np.repeat(np.array(shiny, float)[Z][:, None], 3, 1), N, size)[0][..., 0] > 0.5
         again = plain & (field[..., 3] > 0.03) & (field[..., 3] < 0.96)
         if again.any():

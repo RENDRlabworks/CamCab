@@ -11,9 +11,10 @@ import { recognise } from "./library";
 import {
   commit,
   entriesKey,
-  hasEntries,
   loadEntries,
   loadPhoto,
+  noteSamples,
+  samplesGiven,
   setNamespace,
   StorageFullError,
 } from "./storage";
@@ -139,7 +140,13 @@ export const useStore = create<Store>((set, get) => {
       if (demo) {
         setNamespace("camcab:demo");
         try {
-          if (!hasEntries()) commit(demoEntries());
+          // A rack from an earlier visit gets what was added to the samples since
+          const given = samplesGiven();
+          const added = demoEntries(given);
+          if (added.length) {
+            noteSamples(given + added.length);
+            commit([...added, ...loadEntries()]);
+          }
         } catch {
           // Storage is off, so the demo starts empty like the real rack
         }

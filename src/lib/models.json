@@ -179,6 +179,21 @@
     "shelf": "76ca083b",
     "hero": "3e615b4d"
   },
+  "minolta-x-370": {
+    "factory": "chrome",
+    "low": [
+      -69.6,
+      -0.5,
+      -20.9
+    ],
+    "high": [
+      70.1,
+      89.2,
+      65.7
+    ],
+    "shelf": "c7653468",
+    "hero": "cc1c71a5"
+  },
   "nikkor-50-14": {
     "factory": "two-tone",
     "low": [

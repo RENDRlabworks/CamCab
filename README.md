@@ -14,7 +14,7 @@ npm start
 
 Open http://localhost:3000. To use it from a phone on the same Wi-Fi, open the Network address it prints. `npm run dev` works the same way while you change things.
 
-Add `?demo` to the address for a rack with 26 sample items. They are stored apart from your own.
+Add `?demo` to the address for a rack with 27 sample items. They are stored apart from your own.
 
 ## AI fill
 
