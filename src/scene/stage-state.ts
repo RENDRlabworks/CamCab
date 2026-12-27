@@ -18,6 +18,8 @@ export const spin = {
   yawSpeed: 0,
   pitchSpeed: 0,
   held: false,
+  /** Counts the turns begun by hand. Seen from close by, each goes around what is in view at that moment. */
+  turns: 0,
   /** Seconds since the last touch, used to let the scene come to rest. */
   idle: 0,
 };
@@ -25,6 +27,20 @@ export const spin = {
 const PITCH_LIMIT = 1.45;
 /** Seconds for a coasting spin to lose about two thirds of its speed. */
 const GLIDE = 0.85;
+
+/** A finger takes hold of the item. */
+export function hold() {
+  spin.held = true;
+  spin.turns += 1;
+}
+
+/** A push without a finger. It coasts like a flick. */
+export function push(yaw: number, pitch: number) {
+  spin.yawSpeed += yaw;
+  spin.pitchSpeed += pitch;
+  spin.turns += 1;
+  spin.idle = 0;
+}
 
 export function turn(dx: number, dy: number) {
   spin.yaw += dx;

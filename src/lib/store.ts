@@ -41,6 +41,8 @@ interface Store {
   /** Goes up when a stored photo changes, so open views read it again. */
   photoStamp: number;
   view: View;
+  /** The lifted item is being looked at from close by. */
+  near: boolean;
   draft: Draft | null;
   /** Sharper copy of the draft photo for the AI. Never stored. */
   detail: string | null;
@@ -131,6 +133,7 @@ export const useStore = create<Store>((set, get) => {
     entries: [],
     photoStamp: 0,
     view: RACK,
+    near: false,
     draft: null,
     detail: null,
     landing: null,

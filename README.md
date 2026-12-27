@@ -2,7 +2,7 @@
 
 A personal catalogue of collected cameras and lenses, shown on a rack as 3D models of the real thing. Made for one collector, on a phone.
 
-Tap an item and it floats out under a spotlight. Drag to spin it. Its photo and record are one tap away.
+Tap an item and it floats out under a spotlight. Drag to spin it, pinch or double tap to look closer. Its photo and record are one tap away.
 
 ## Run it
 

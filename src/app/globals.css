@@ -127,7 +127,8 @@
 .panel[data-open="true"] {
   visibility: visible;
   opacity: 1;
-  transition-delay: 0s;
+  /* Visible at once, or it could not take the focus */
+  transition-property: opacity, transform;
 }
 .panel-up {
   transform: translateY(28px);

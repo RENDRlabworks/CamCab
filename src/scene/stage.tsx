@@ -2,11 +2,12 @@
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import type { Group, Mesh } from "three";
+import { Mesh, NoBlending, Raycaster, Vector3, type Group } from "three";
 import type { Finish, Size, Template } from "@/lib/catalogue";
 import { hides, type LibraryModel } from "@/lib/library";
 import { useEntry, useStore } from "@/lib/store";
 import { BackdropMaterial } from "./backdrop";
+import { approach, farther, glass, isNear, looked, pin, place, readout, startWhole } from "./closer";
 import { surfacesOf } from "./finishes";
 import { bodyOf, extent, lift, middleOf, shelfSpot, shelfYaw, unitOf, type Named } from "./items";
 import { distanceFor, fromScreen, ORDER, shelfY, SIZE_SCALE, toScreen, view, type Metrics } from "./layout";
@@ -37,6 +38,9 @@ interface Act {
   /** Pixels per model unit. */
   zoom: Spring;
   bob: number;
+  /** The spot on the item that a turn goes around when it is seen from close by, in millimetres. */
+  hinge: Vector3 | null;
+  turns: number;
   /** The model on stage right now, and what it is dressed as. */
   shown: { item: LibraryModel; model: CameraModel; as: string } | null;
 }
@@ -82,8 +86,34 @@ function framing(item: LibraryModel, m: Metrics) {
   };
 }
 
+const ray = new Raycaster();
+/** The model from the shelf has the same shape with a tenth of the triangles, which is quick to search. */
+const probe = new Mesh();
+const seen = new Vector3();
+
+/** The spot on a model that is seen at a point of the screen, in millimetres. Beside the model, one level with its middle. */
+function spotAt(point: { x: number; y: number }, shown: Mesh, rough: CameraModel | null, m: Metrics): Vector3 {
+  const eye = fromScreen(point.x, point.y, 0, view.scroll, m);
+  const far = fromScreen(point.x, point.y, 10, view.scroll, m);
+  ray.ray.origin.set(eye.x, eye.y, eye.z);
+  ray.ray.direction.set(far.x, far.y, far.z).sub(ray.ray.origin).normalize();
+  probe.geometry = rough?.geometry ?? shown.geometry;
+  probe.matrixWorld.copy(shown.matrixWorld);
+  const hit = ray.intersectObject(probe, false)[0];
+  if (hit) return shown.worldToLocal(hit.point.clone());
+  seen.copy(probe.geometry.boundingSphere!.center).applyMatrix4(shown.matrixWorld);
+  return shown.worldToLocal(ray.ray.closestPointToPoint(seen, new Vector3()));
+}
+
+/** Where a spot of the model is on the screen at normal size, standing as in the last picture or as placed for the next. */
+function onScreen(spot: Vector3, shown: Mesh, m: Metrics) {
+  seen.copy(spot).applyMatrix4(shown.matrixWorld);
+  return toScreen(seen.x, seen.y, seen.z, view.scroll, m);
+}
+
 export function Stage() {
   const subject = useSubject();
+  const inspecting = useStore((s) => s.view.name === "item");
   const theme = useStore((s) => s.theme);
   const landing = useStore((s) => s.landing);
   const entries = useStore((s) => s.entries);
@@ -98,13 +128,16 @@ export function Stage() {
 
   const material = useMemo(() => {
     const m = new PhotoMaterial("hero");
-    // Drawn after the backdrop, still tested against the rack in front of it
+    // Drawn after the backdrop, still tested against the rack in front of it. Nothing shines through it,
+    // and knowing that lets a phone skip the parts that are hidden behind others
     m.transparent = true;
+    m.blending = NoBlending;
     return m;
   }, []);
   const inside = useMemo(() => {
     const m = new InsideMaterial();
     m.transparent = true;
+    m.blending = NoBlending;
     return m;
   }, []);
   const backdrop = useMemo(() => new BackdropMaterial(), []);
@@ -146,9 +179,12 @@ export function Stage() {
         y: spring(frame.y),
         zoom: spring(frame.zoom),
         bob: 0,
+        hinge: null,
+        turns: spin.turns,
         shown: returning ? now.shown : null,
       };
       present(pose.yaw, pose.pitch, still ? 0 : fromShelf ? 0.9 : 1.4);
+      if (!returning) startWhole();
       lift.id = subject.id;
     } else if (now) {
       if (landing) now.id = landing;
@@ -190,6 +226,10 @@ export function Stage() {
     const { model: item, names } = bodyOf(look);
     let moving = false;
 
+    if (!inspecting || phase !== "up") farther();
+    const looking = isNear();
+    if (looking !== useStore.getState().near) useStore.setState({ near: looking });
+
     // The full model as soon as it is here, the one from the shelf until then
     const best = heroModel(item) ?? shelfModel(item);
     const as = `${item.id}/${names}`;
@@ -204,6 +244,14 @@ export function Stage() {
     const { shown } = now;
     const standIn = shown?.item ?? item;
     const frame = framing(standIn, m);
+    if (now.turns !== spin.turns) {
+      // A turn seen from close by goes around what is in view, or it would swing out of sight. The spot is
+      // picked in the last picture, before the turn moves anything
+      now.turns = spin.turns;
+      now.hinge = looking ? spotAt(looked(), model.current, shelfModel(standIn), m) : null;
+      pin(null);
+      pin(now.hinge && onScreen(now.hinge, model.current, m));
+    }
     const go = (s: Spring, target: number, stiffness: number, rest?: number) => {
       if (still) {
         s.value = target;
@@ -238,7 +286,7 @@ export function Stage() {
     // Spin and float
     if (coast(dt)) moving = true;
     spin.idle += dt;
-    const floating = phase === "up" && !still && spin.idle < REST_AFTER;
+    const floating = phase === "up" && !still && !looking && spin.idle < REST_AFTER;
     now.bob = mix(now.bob, floating ? 1 : 0, 1 - Math.exp(-dt * (floating ? 1.6 : 2.4)));
     if (now.bob > 0.004) moving = true;
     const drift = Math.sin(clock.elapsedTime * 1.35) * now.bob * 5;
@@ -275,13 +323,27 @@ export function Stage() {
       yaw = mix(rest + turns * Math.PI * 2, spin.yaw, flight);
     }
     const entrance = (1 - now.here.value) * (phase === "gone" ? 0 : 60);
-    const at = fromScreen(x, y + drift * flight + entrance, distance, view.scroll, m);
+    y += drift * flight + entrance;
+    const at = fromScreen(x, y, distance, view.scroll, m);
     group.current.position.set(at.x, at.y, at.z);
     group.current.scale.setScalar(Math.max(0.0001, size * now.here.value * mix(1, near / ideal, flight)));
     const pitch = spin.pitch * flight;
     group.current.rotation.set(pitch, yaw, 0);
     model.current.scale.setScalar(unit);
     model.current.position.set(-middle[0] * unit, -middle[1] * unit, -middle[2] * unit);
+
+    const scale = zoom * unit;
+    const [wide, tall, deep] = extent(standIn).map((mm) => (mm * scale) / 2);
+    const [c, s] = [Math.abs(Math.cos(yaw)), Math.abs(Math.sin(yaw))];
+    const half = { x: c * wide + s * deep, y: Math.cos(pitch) * tall + Math.abs(Math.sin(pitch)) * (s * wide + c * deep) };
+    place({ x, y }, half, { x: m.width / 2, y: (area.top + m.height) / 2 }, scale);
+    group.current.updateMatrixWorld();
+    pin(now.hinge && onScreen(now.hinge, model.current, m));
+    if (approach(dt, still)) moving = true;
+    const { zoom: closer, shift } = glass();
+    for (const { uniforms } of [material, inside])
+      uniforms.uCloser.value.set(closer, closer - 1 + (2 * shift.x) / m.width, 1 - closer - (2 * shift.y) / m.height);
+    readout.write?.(closer);
 
     const glow = smooth(0.12, 0.95, out) * now.dim.value * now.here.value;
     material.grounded = 1 - smooth(0, 0.3, out);
@@ -293,13 +355,14 @@ export function Stage() {
 
     const ratio = viewport.dpr;
     const u = backdrop.uniforms;
-    spot.x = x;
-    spot.y = y;
-    spot.reach = Math.max(40, frame.reach * now.zoom.value);
-    u.uAt.value.set(x * ratio, (m.height - y) * ratio);
-    u.uReach.value = spot.reach * ratio;
+    const reach = Math.max(40, frame.reach * now.zoom.value);
+    spot.x = closer * x + shift.x;
+    spot.y = closer * y + shift.y;
+    spot.reach = reach * closer;
+    u.uAt.value.set(spot.x * ratio, (m.height - spot.y) * ratio);
+    u.uReach.value = reach * Math.sqrt(closer) * ratio;
     u.uDim.value = now.dim.value * (theme === "light" ? 0.93 : 0.92);
-    u.uGlow.value = glow;
+    u.uGlow.value = glow * (1 - 0.45 * smooth(1, 2.2, closer));
 
     if (moving) invalidate();
   }, ORDER.stage);

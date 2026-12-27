@@ -50,12 +50,21 @@ EMPTY.needsUpdate = true;
 /** How far away the studio is, in mm. Being finite, it draws gradients across flat faces. */
 const ROOM = 700;
 
+/** Magnifies the picture of the lifted item: how much, and how far it is shifted, in halves of the screen. */
+const CLOSER_GLSL = /* glsl */ `
+uniform vec3 uCloser;
+vec4 magnify(vec4 p) { return vec4(p.xy * uCloser.x + uCloser.yz * p.w, p.zw); }
+`;
+
 const vertexShader = /* glsl */ `
 in vec4 _zone;
 in vec4 _turn;
 uniform vec4 uA[${MAX_ZONES}];
 uniform vec4 uB[${MAX_ZONES}];
 uniform vec4 uC[${MAX_ZONES}];
+#ifdef HERO
+${CLOSER_GLSL}
+#endif
 out vec3 vModel;
 out vec3 vNormal;
 out vec3 vWorld;
@@ -79,6 +88,9 @@ void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
   gl_Position = projectionMatrix * viewMatrix * world;
+#ifdef HERO
+  gl_Position = magnify(gl_Position);
+#endif
   // Lettering that is left out folds into a point
   if (fC.w < -0.5) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
 }
@@ -601,6 +613,7 @@ export class PhotoMaterial extends ShaderMaterial {
         uBent: { value: OPEN },
         uShade: { value: LIT },
         uMiddle: { value: new Vector3() },
+        uCloser: { value: new Vector3(1, 0, 0) },
         uGlow: { value: 0 },
         uCard: { value: 0 },
         uField: { value: EMPTY },
@@ -682,17 +695,18 @@ export class InsideMaterial extends ShaderMaterial {
   constructor() {
     super({
       side: BackSide,
-      uniforms: { uSolid: { value: new Array<number>(MAX_ZONES).fill(1) } },
+      uniforms: { uSolid: { value: new Array<number>(MAX_ZONES).fill(1) }, uCloser: { value: new Vector3(1, 0, 0) } },
       vertexShader: /* glsl */ `
 in vec4 _zone;
 uniform float uSolid[${MAX_ZONES}];
+${CLOSER_GLSL}
 
 void main() {
   // A hair smaller and 2 mm further back than it is, so that walls lying flush with the outside stay out of
   // sight, and so does the far side of every tooth of a grip
   vec4 world = modelMatrix * vec4(position - normal * 0.12, 1.0);
   world.xyz += normalize(world.xyz - cameraPosition) * length(modelMatrix[0].xyz) * 2.0;
-  gl_Position = projectionMatrix * viewMatrix * world;
+  gl_Position = magnify(projectionMatrix * viewMatrix * world);
   if (uSolid[int(_zone.x * 255.0 + 0.5)] < 0.5) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
 }
 `,
