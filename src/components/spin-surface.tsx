@@ -53,6 +53,8 @@ export function SpinSurface() {
   /** How far apart two fingers were when the second came down. */
   const spread = useRef(0);
   const lastTap = useRef<(Point & { time: number }) | null>(null);
+  /** This touch has put the item back already. */
+  const spent = useRef(false);
   const active = name === "item" || name === "record" || name === "form";
 
   useEffect(() => {
@@ -120,6 +122,7 @@ export function SpinSurface() {
       fingers.current.clear();
       release();
     }
+    spent.current = false;
     const count = fingers.current.size;
     if (count > 1 || (count === 1 && name !== "item")) return;
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -198,7 +201,10 @@ export function SpinSurface() {
     lastTap.current = twice ? null : { x: d.x, y: d.y, time: event.timeStamp };
     if (Math.hypot(d.x - spot.x, d.y - spot.y) > spot.reach * 1.15) {
       if (isNear()) farther();
-      else if (!twice) back();
+      else if (!twice) {
+        spent.current = true;
+        back();
+      }
     } else if (twice && name === "item") jump(d);
   };
 
@@ -212,6 +218,10 @@ export function SpinSurface() {
       onPointerUp={up}
       onPointerCancel={up}
       onLostPointerCapture={up}
+      onTouchEnd={(event) => {
+        // The browser makes a click of the same tap, and by then it can land on the rack and lift what is there
+        if (spent.current) event.preventDefault();
+      }}
     />
   );
 }
