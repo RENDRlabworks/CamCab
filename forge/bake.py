@@ -24,6 +24,7 @@ import xatlas
 from embreex.mesh_construction import TriangleMesh
 from embreex.rtcore_scene import EmbreeScene
 from PIL import Image
+from scipy.spatial import cKDTree
 
 from kit import HERE, Model
 from unroll import coded, unroll
@@ -307,7 +308,7 @@ def _strip(pool, parts, longest):
             used = np.unique(f)
             order = np.full(len(p.v), -1)
             order[used] = np.arange(len(used))
-            yield replace(p, v=p.v[used], n=p.n[used], f=order[f], uv=None if p.uv is None else p.uv[used])
+            yield replace(p, v=p.v[used], n=p.n[used], f=order[f], uv=None if p.uv is None else p.uv[used], dim=None if p.dim is None else p.dim[used])
 
 
 def _edges(job):
@@ -627,6 +628,11 @@ def _bake(pool, zones, parts, shiny, size, rays, extra):
     seen = look(_sky, live, rays)
     field[live, :5], field[live, 5:], buried[live] = seen[:, :5], look(_edges, live, 16), seen[:, 5] >= 0.5
     spots = _corners(pool, PV, PN, PF, max(rays // 2, 16)) if len(PV) else np.zeros((0, 5))
+    calm = np.concatenate([np.full(len(p.v), p.shade == "calm") for p in point] or [np.zeros(0, bool)])
+    if calm.any():
+        spots[calm] = _evened(PV[calm], spots[calm], 1.0)
+    if len(PV):
+        spots[:, 3:] *= np.concatenate([np.ones(len(p.v)) if p.dim is None else p.dim for p in point])[:, None]
     if extra:
         # What reflects sharply shows every error. Where something stands in its light, look again, harder
         plain = _place(uv, F, np.repeat(np.array(shiny, float)[Z][:, None], 3, 1), N, size)[0][..., 0] > 0.5
@@ -679,6 +685,16 @@ def _corners(pool, v, n, f, rays):
         got[use] = total[use] / count[use, None]
         got[use, :3] /= np.maximum(np.linalg.norm(got[use, :3], axis=1, keepdims=True), 1e-9)
     return got[:, :5]
+
+
+def _evened(places, values, reach):
+    """Averages over everything within reach."""
+    pairs = cKDTree(places).query_pairs(reach, output_type="ndarray")
+    total, count = values.copy(), np.ones(len(values))
+    for a, b in (pairs.T, pairs.T[::-1]):
+        total += np.stack([np.bincount(a, column[b], len(values)) for column in values.T], 1)
+        count += np.bincount(a, minlength=len(values))
+    return total / count[:, None]
 
 
 def _marks(part):

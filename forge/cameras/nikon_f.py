@@ -6,7 +6,7 @@ Measured from a straight front photo and from studio photos of two black bodies 
 every side. The serial number is made up. The lens is the one in nikkor_50_14.py.
 """
 
-from cameras.nikkor_50_14 import LENS_ZONES, nikkor, ribbon, slit
+from cameras.nikkor_50_14 import LENS_ZONES, nikkor, slit
 from kit import *
 from parts import *
 
@@ -1162,13 +1162,12 @@ def wear(m):
         a, b, n = sides[i]
         a, b = (q + 0.08 * (n + other)[[0, 2]] / (1 + n @ other) for q, other in ((a, sides[i - 1][2]), (b, sides[i + 1][2])))
         bare(m, [at(a, 6.05), at(b, 6.05)], n, down, 0.35, amount=0.3, width=0.3, flare=0.3, seed=170 + i)
-        s = np.linspace(0, 1, int(np.linalg.norm(b - a) / 0.6) + 2)
-        far = np.minimum(s, 1 - s) * np.linalg.norm(b - a)
         # Little of it along the rails, more at their corners
-        for y, amount, wide in ((53.25, -0.5, 0.2), (50.85, -0.5, 0.2), (8.75, -0.55, 0.18)):
-            gone = amount + 0.8 * uneven(s * np.linalg.norm(b - a), 180 + i + int(y)) + 0.95 * np.exp(-far / 1.3)
-            line = np.column_stack([a[0] + s * (b[0] - a[0]), np.full(len(s), y), a[1] + s * (b[1] - a[1])]) + n * 0.02
-            m.mesh(ribbon(line, np.tile(n, (len(s), 1)), wide * np.clip(0.5 + 1.6 * gone, 0.3, 1.6), gone > 0), "markbare", shade="point")
+        corner = 2.2 / np.linalg.norm(b - a)
+        for y in (53.25, 50.85, 8.75):
+            for k, (start, end, amount) in enumerate(((0, 1, 0.08), (0, corner, 0.75), (1, 1 - corner, 0.75))):
+                line = [np.array(at(a + q * (b - a), y)) + n * 0.02 for q in (start, end)]
+                m.mesh(rubbed(line, n, 0.13, 180 + 40 * k + i + int(y), bare=amount, corners=(0,) if k else (), swell=2), "markbare", shade="point")
     path, out = [], []
     for cx, cy, a0 in ((23.6, 66.55, -90), (23.6, 82.55, 0), (1.45, 82.55, 90), (1.45, 66.55, 180)):
         for q in np.radians(np.linspace(a0, a0 + 90, 7)):

@@ -211,31 +211,21 @@ def grip(lay):
 
 
 def worn(radius):
-    """Thin lines of bare metal along the edges of the panels, broken up as wear is."""
-    rng, pieces = np.random.default_rng(44), []
+    """Bare metal along the edges of the panels, where hands have rubbed the paint off."""
+    pieces = []
 
-    def line(a, z, wide):
-        """A strip along points on the ring, with gaps where the paint has held."""
-        t = np.radians(90 + a)
-        p = np.column_stack([np.cos(t) * (radius + 0.02), np.sin(t) * (radius + 0.02), z])
-        n = np.column_stack([np.cos(t), np.sin(t), np.zeros(len(t))])
-        side = np.cross(n, np.gradient(p, axis=0))
-        side *= (wide * rng.uniform(0.3, 1.0, len(t)) / 2 / np.linalg.norm(side, axis=1))[:, None]
-        v = np.concatenate([p - side, p + side])
-        k = np.arange(len(t) - 1)
-        k = k[np.interp(k / 3, np.arange(len(t) // 3 + 2), rng.uniform(0, 1, len(t) // 3 + 2)) < 0.62]
-        f = np.concatenate([np.stack([k, k + 1, k + len(t)], 1), np.stack([k + 1, k + len(t) + 1, k + len(t)], 1)])
-        if len(f):
-            wrong = np.einsum("ij,ij->i", np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), np.tile(n, (2, 1))[f].mean(1)) < 0
-            f[wrong] = f[wrong][:, ::-1]
-            pieces.append((v, np.tile(n, (2, 1)), f))
+    def line(a, z, wide, bare):
+        t = np.radians(90 + np.asarray(a, float))
+        out = np.column_stack([np.cos(t), np.sin(t), np.zeros(len(t))])
+        pieces.append(rubbed(out * radius + np.outer(z, [0, 0, 1.0]), out, wide, len(pieces), bare=bare, corners=(0, -1), swell=2.0, lift=0.02))
 
+    dice = np.random.default_rng(44)
     for i in range(12):
         a = PANEL + 30 * i
-        for side in (-7.53, 7.53):
-            line(np.full(22, a + side), np.linspace(10.45, 14.8, 22), 0.1)
-        for z in (10.5, 14.74):
-            line(np.linspace(a - 7.5, a + 7.5, 40), np.full(40, z), 0.08)
+        for side in (-7.55, 7.55):
+            line(np.full(2, a + side), np.array([10.45, 14.8]), 0.09, dice.uniform(0.7, 1))
+        for z, bare in ((10.48, 0.9), (14.76, 0.75)):
+            line(np.linspace(a - 7.5, a + 7.5, 13), np.full(13, z), 0.07, bare * dice.uniform(0.7, 1.1))
     return merge(pieces)
 
 

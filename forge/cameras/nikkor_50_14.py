@@ -133,37 +133,20 @@ def facet(centre, radius, middle, a0=-HALF, a1=HALF, steps=8):
     return [(centre + q, middle + (radius - middle) * (q / HALF) ** 2) for q in np.linspace(a0, a1, steps + 1)]
 
 
-RIBS, DEEP = 11, 0.24
+RIBS, DEEP = 11, 0.3
 
 
 def ribbed(start, radius, hero=True):
-    """The ribbed part that follows a facet."""
+    """The ribbed part that follows a facet: round grooves with narrow ridges between them."""
     wide = 30 - 2 * HALF
     if not hero:
         return [(start + wide / 2, radius)]
     pitch, out = wide / RIBS, []
     for i in range(RIBS):
         a = start + i * pitch
-        out += [(a + 0.02, radius), (a + 0.56 * pitch, radius), (a + 0.78 * pitch, radius - DEEP)]
+        groove = [(a + (0.5 + 0.43 * q) * pitch, radius - DEEP * (1 - q * q)) for q in np.linspace(-1, 1, 7)]
+        out += [(a + 0.02, radius)] * (i == 0) + groove
     return out
-
-
-def ribbon(points, normals, width, keep=None):
-    """A narrow strip along a line on a surface: the bare metal of a worn edge."""
-    p, n = np.array(points, float), np.array(normals, float)
-    along = np.gradient(p, axis=0)
-    side = np.cross(n, along)
-    side *= np.asarray(width).reshape(-1, 1) / 2 / np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
-    v = np.concatenate([p - side, p + side]) + np.tile(n, (2, 1)) * 0.03
-    k = np.arange(len(p) - 1)
-    if keep is not None:
-        k = k[np.asarray(keep)[:-1] & np.asarray(keep)[1:]]
-    f = np.concatenate([np.stack([k, k + 1, k + len(p)], 1), np.stack([k + 1, k + len(p) + 1, k + len(p)], 1)])
-    out = np.tile(n, (2, 1))
-    if len(f):
-        wrong = np.einsum("ij,ij->i", np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), out[f].mean(1)) < 0
-        f[wrong] = f[wrong][:, ::-1]
-    return v, out, f
 
 
 def fitted(text, tall, stroke, long, spacing=0.2):
@@ -351,45 +334,40 @@ def word_feet():
 
 
 def worn_edges(lay, centre, radius, middle, foot, top, slope, *, seed, first=True, last=True):
-    """The bare metal around a hollow of a grip and on the ends of the ribs beside it."""
-    rng = np.random.default_rng(seed)
+    """The bare metal around a hollow of a grip and on the ridges beside it."""
+    dice, pieces = np.random.default_rng(seed), []
+    lean = math.atan2(1, slope)
 
-    def rough(n, share):
-        """Which points along an edge have lost their paint."""
-        knots = rng.uniform(0, 1, n // 2 + 3)
-        return np.interp(np.arange(n) / 2, np.arange(len(knots)), knots) < share
-
-    def edge(columns, height, lean, wide, share):
+    def edge(columns, height, tilt, wide, **options):
         """A worn edge that runs along the ring, at height(radius)."""
-        t = np.radians([90 + a for a, _ in columns])
-        r = np.array([q for _, q in columns])
-        normal = np.column_stack([np.cos(t) * math.cos(lean), np.sin(t) * math.cos(lean), np.full(len(t), math.sin(lean))])
-        points = np.column_stack([np.cos(t) * r, np.sin(t) * r, height(r)])
-        pieces.append(ribbon(points, normal, wide * rng.uniform(0.6, 1.4, len(t)), rough(len(t), share)))
-
-    def fine(columns, step=0.35):
-        """The same line with more points, so that the wear can start and stop anywhere."""
         a, r = np.array(columns).T
-        q = np.unique(np.concatenate([a, np.arange(a[0], a[-1], step)]))
-        return list(zip(q, np.interp(q, a, r)))
+        t = np.radians(90 + a)
+        normal = np.column_stack([np.cos(t) * math.cos(tilt), np.sin(t) * math.cos(tilt), np.full(len(t), math.sin(tilt))])
+        pieces.append(rubbed(np.column_stack([np.cos(t) * r, np.sin(t) * r, height(r)]), normal, wide, 1000 * seed + len(pieces), **options))
 
-    pieces, lean = [], math.atan2(1, slope)
+    def upright(a, wide, **options):
+        t = math.radians(90 + a)
+        out = np.array([math.cos(t), math.sin(t), 0])
+        pieces.append(rubbed([out * radius + [0, 0, z] for z in (foot + 0.08, top)], out, wide, 1000 * seed + len(pieces), **options))
+
     over = lambda r: top + (radius - r) * slope
-    under = lambda r: np.full(len(r), foot + 0.05)
+    under = lambda r: np.full(len(r), foot + 0.04)
     if first:
-        hollow = fine(facet(centre, radius, middle, steps=16))
-        edge(hollow, over, lean, 0.11, 0.8)
-        edge(hollow, under, -0.6, 0.06, 0.3)
+        hollow = facet(centre, radius, middle, steps=16)
+        edge(hollow, over, lean, 0.1, bare=0.96, corners=(0, -1), swell=2.4)
+        edge(hollow, under, -0.6, 0.06, bare=0.35)
         for a in (-HALF, HALF):
-            t = math.radians(90 + centre + a)
-            z = np.linspace(foot + 0.1, top, 26)
-            out = np.array([math.cos(t), math.sin(t), 0])
-            pieces.append(ribbon(out * radius + z[:, None] * [0, 0, 1], np.tile(out, (26, 1)), 0.12 * rng.uniform(0.6, 1.4, 26), rough(26, 0.72)))
+            upright(centre + a, 0.09, bare=dice.uniform(0.75, 1), corners=(1,), swell=2.4)
     if last:
-        ribs = fine([*ribbed(centre + HALF, radius), (centre + 30 - HALF, radius)])
-        edge(ribs, over, lean, 0.1, 0.7)
-        edge(ribs, under, -0.6, 0.11, 0.5)
-    lay.on(merge([p for p in pieces if len(p[2])]), "markbare")
+        pitch = (30 - 2 * HALF) / RIBS
+        ribs = [(centre + HALF, radius), *ribbed(centre + HALF, radius)[1:], (centre + 30 - HALF, radius)]
+        ridges = [k for k, (_, r) in enumerate(ribs) if r > radius - 1e-6]
+        edge(ribs, over, lean, 0.06, bare=0.7, corners=ridges, swell=2.6)
+        edge(ribs, under, -0.6, 0.06, bare=0.5, corners=ridges[::2], swell=2.2)
+        # Some ridges have lost their paint, others have kept nearly all of it
+        for i in range(1, RIBS):
+            upright(centre + HALF + i * pitch, dice.uniform(0.05, 0.08), bare=float(np.clip(dice.normal(0.4, 0.3), 0.08, 0.95)), corners=(1,), swell=2.2)
+    lay.on(merge(pieces), "markbare")
 
 
 def front(lay):

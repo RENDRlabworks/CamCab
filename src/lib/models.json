@@ -86,8 +86,8 @@
       58.7,
       31.1
     ],
-    "shelf": "7b7cc954",
-    "hero": "611dbd07"
+    "shelf": "9556c5a7",
+    "hero": "6f2a5437"
   },
   "leica-m3": {
     "factory": "chrome",
@@ -108,7 +108,7 @@
     "factory": "black",
     "low": [
       -73.3,
-      -0.0,
+      0.0,
       -19.6
     ],
     "high": [
@@ -191,8 +191,8 @@
       89.2,
       65.7
     ],
-    "shelf": "c7653468",
-    "hero": "cc1c71a5"
+    "shelf": "7d20aab1",
+    "hero": "faab4237"
   },
   "nikkor-50-14": {
     "factory": "two-tone",
@@ -206,8 +206,8 @@
       56.2,
       36.6
     ],
-    "shelf": "34ef4b98",
-    "hero": "f8036193"
+    "shelf": "d0368357",
+    "hero": "6a5b2f62"
   },
   "nikon-f": {
     "factory": "black",
@@ -221,8 +221,8 @@
       98.1,
       83.0
     ],
-    "shelf": "33b5ae0b",
-    "hero": "3b31a0f6"
+    "shelf": "80f348d6",
+    "hero": "eb262b38"
   },
   "nikon-fm2": {
     "factory": "chrome",
@@ -281,8 +281,8 @@
       73.7,
       42.1
     ],
-    "shelf": "0c2dc567",
-    "hero": "a316eb93"
+    "shelf": "67211c5e",
+    "hero": "f75c00b3"
   },
   "pentax-k1000": {
     "factory": "chrome",

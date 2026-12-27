@@ -32,8 +32,7 @@ ZONES = {
     "turned": "chrome-bright#b4b4b9",
     "barrel": "enamel-deep#1b1a1d",
     "film": "enamel-deep~0.58#06080b",
-    "cell": "plastic-grey#97969a",
-    "cellmid": "plastic-grey#686769",
+    "cell": "plastic-grey#c0bfc4",
     "celldark": "plastic-grey#1b1c20",
     "name": "matte-black#3e3c3d",
     "funnel": "lens-black#1f1d21",
@@ -966,116 +965,106 @@ def film_ring(m, at, ring, wrap):
 
 def cells(m, at):
     """
-    The clear ring over the light cell: three rows of small moulded lenses, 36 to the turn, side
-    by side without gaps. Each gathers light at one edge and fades towards the other, and where it
-    looks past the cell it is dark. The fading is made with the normals: how far a spot leans
-    up or down sets how much of the light it catches.
+    The clear ring over the light cell: three rows of small moulded lenses, 36 to the turn, side by
+    side. Each shows a shifted picture of the grey cell behind it, bright along its rounded edge and
+    fading from there, and beside it the dark around the cell. In front the ring is flat.
     """
     z = 38.75
-    sides = 96 if m.hero else 40
-    m.turn([(21.0, z), (13.1, z)], "cellmid", at=at, bevel=0, segments=sides, marks=0)
-    parts = {zone: [] for zone in ("cell", "cellmid", "celldark")}
-    lean = (-2.0, -1.2, -0.7, -0.35, 0.0, 0.35)
-    levels = {"cell": (96, 112, 129, 143, 153, 163), "cellmid": (72, 87, 103, 111, 117, 128)}
-    dice = np.random.default_rng(35)
+    found, dims, dice = [], [], np.random.default_rng(35)
+    grey = lambda level: np.clip(np.asarray(level, float) / 172, 0, 1) ** 2.2
 
-    def put(k, points, light, toward=(1, 0), up=0.05, soft_=0.15):
-        """points are (how far across the lens, radius); light goes from one level to the other in the direction toward."""
-        shape = sg.Polygon([(u * 3, r) for u, r in points])
-        shape = shape.buffer(-soft_, join_style=2).buffer(soft_, 3) if m.hero and soft_ else shape
-        v, _, f = flat(shape, print=False)
-        if not len(f):
+    def put(p, light, up, f):
+        """p are places on the ring as seen from the front, light the grey that shows there, up to 172."""
+        found.append(_outward(np.column_stack([AX + p[:, 0], AY + p[:, 1], np.full(len(p), z + up)]), np.tile([0, 0, 1.0], (len(p), 1)), f))
+        dims.append(grey(light))
+
+    def rings(count, around):
+        """Faces between closed rings of points."""
+        k = np.arange(count - 1)[:, None] * around + np.arange(around)
+        on = np.arange(count - 1)[:, None] * around + (np.arange(around) + 1) % around
+        k, on = k.ravel(), on.ravel()
+        return np.concatenate([np.stack([k, on, on + around], 1), np.stack([k, on + around, k + around], 1)])
+
+    def exits(start, way, inside):
+        """How far one can go from a place in each direction before leaving a shape."""
+        low, high = np.zeros(len(way)), np.full(len(way), 6.0)
+        for _ in range(22):
+            half = (low + high) / 2
+            ok = inside(start + way * half[:, None]) < 1
+            low, high = np.where(ok, half, low), np.where(ok, high, half)
+        return low
+
+    def lens(k, r0, r1, bright, faded, dark, beside, lean_to, cut=9.0, wire=True):
+        """
+        One lens between two radii. The picture of the cell in it has a round edge that looks toward
+        lean_to, in degrees. beside is how much of the lens stays dark on that side, and to the right
+        the picture ends at cut, both in halves of the lens.
+        """
+        t, middle, tall = math.radians(12.3 + 10 * k), (r0 + r1) / 2, (r1 - r0) / 2
+        wide = middle * math.radians(5)
+        side, out = np.array([math.sin(t), -math.cos(t)]), np.array([math.cos(t), math.sin(t)])
+        centre = middle * out
+        # In halves of the lens: across it, where it widens toward the outside, and along the radius
+        local = lambda p: np.column_stack([(p @ side) / (wide * (1 + (p @ out) / middle)), (p @ out) / tall])
+        own = lambda p: np.max(np.abs(local(p)), axis=1)
+        toward = np.array([math.cos(math.radians(lean_to)), math.sin(math.radians(lean_to))])
+        reach = 1e-3 / np.max(np.abs(local(toward[None] * 1e-3)))
+        moved = -toward * (0.6 + beside) * reach
+        arc = lambda p: np.sum(np.abs(local((p - moved) / 1.6)) ** 2, axis=1)
+        picture = lambda p: np.max([arc(p), np.sum(np.abs(local(p / 0.995)) ** 14, axis=1), p[:, 0] / (cut * wide)], axis=0)
+        heart = -toward * 0.5 * beside * reach
+        ends = np.array([side * u * wide * (1 + v * tall / middle) + out * v * tall for u in (-1, 1) for v in (-1, 1)]) - heart
+        spin = np.sort(np.concatenate([np.linspace(0, 2 * math.pi, 32, endpoint=False), np.arctan2(ends[:, 1], ends[:, 0]) % (2 * math.pi)]))
+        way = np.column_stack([np.cos(spin), np.sin(spin)])
+        edge, rim = exits(heart, way, picture), exits(heart, way, own)
+        # The light comes from one side and falls off toward the other, and a little toward the seams
+        shade = lambda p: (faded + (bright - faded) * smooth(((p - heart) @ toward) / reach * 0.55 + 0.45)) * (1 - 0.1 * np.clip(own(p), 0, 1) ** 6)
+        steps = (0.0, 0.25, 0.5, 0.72, 0.88, 0.97, 1.0)
+        p = np.concatenate([heart + way * (edge * q)[:, None] for q in steps])
+        light = shade(p)
+        last = light[-len(way):]
+        light[-len(way):] = np.where(rim - edge > 0.08, last - 0.4 * (last - dark), last)
+        put(centre + p, light, 0.06, rings(len(steps), len(way)))
+        gap = np.concatenate([heart + way * (edge + (np.maximum(rim, edge + 0.01) - edge) * q)[:, None] for q in (0.0, 0.12, 1.0)])
+        put(centre + gap, np.repeat([dark + 14, dark, dark - 6], len(way)), 0.05, rings(3, len(way)))
+        if not wire:
             return
-        a, b = light if isinstance(light, tuple) else (light, light)
-        zone = "cell" if max(a, b) > 128 else "cellmid" if max(a, b) > 62 else "celldark"
-        if a != b and m.hero:
-            v, f = _divide(v, f, 1.0)
-        if zone == "celldark":
-            tip = np.full(len(v), -0.7 if 7.3 + 10 * k < 180 else -0.1)
-        else:
-            s = v[:, 0] / 3 * toward[0] + (v[:, 1] - 17) / 3 * toward[1]
-            s = (s - s.min()) / max(float(np.ptp(s)), 1e-6)
-            tip = np.interp(a + (b - a) * s, levels[zone], lean)
-        angle, r = np.radians(7.3 + 10 * k + v[:, 0] * 10 / 3), v[:, 1]
-        n = np.column_stack([np.zeros(len(v)), tip, np.ones(len(v))])
-        parts[zone].append(_outward(np.column_stack([AX + r * np.cos(angle), AY + r * np.sin(angle), np.full(len(v), z + up)]), n / np.linalg.norm(n, axis=1, keepdims=True), f))
+        # A wire in front of the cell, seen through the lens as a faint line
+        y = heart[1] + (0.1 + dice.uniform(-0.12, 0.12)) * reach
+        left, right = (exits(np.array([heart[0], y]), np.array([[q, 0.0]]), picture)[0] * 0.97 for q in (-1, 1))
+        x = np.linspace(heart[0] - left, heart[0] + right, 6)
+        bend = 0.07 * reach * (1 - np.linspace(-1, 1, 6) ** 2)
+        line = np.concatenate([np.column_stack([x, y + bend + q]) for q in (-0.08, 0, 0.08)])
+        under = shade(line)
+        under[6:12] *= 0.84
+        k = (np.arange(2)[:, None] * 6 + np.arange(5)).ravel()
+        put(centre + line, under, 0.075, np.concatenate([np.stack([k, k + 1, k + 7], 1), np.stack([k, k + 7, k + 6], 1)]))
 
-    box = lambda u0, u1, r0, r1: [(u0, r0), (u1, r0), (u1, r1), (u0, r1)]
+    smooth = lambda q: np.clip(q, 0, 1) ** 2 * (3 - 2 * np.clip(q, 0, 1))
     for k in range(36):
         t = (12.3 + 10 * k) % 360
         if not m.hero:
-            put(k, box(0.0, 1.0, 17.1, 19.9), (150, 118))
-            put(k, box(0.0, 1.0, 14.9, 16.9), (72, 100) if t < 65 or t > 335 else (146, 112))
+            # On the rack two patches do for each
+            for r0, r1, a, b in ((17.1, 20.0, 150, 112), (14.9, 16.9, *((72, 100) if t < 65 or t > 335 else (146, 108)))):
+                q = np.radians([7.6 + 10 * k, 17.0 + 10 * k])
+                p = np.array([(r * math.cos(c), r * math.sin(c)) for r in (r0, r1) for c in q])
+                put(p, [a, b, a, b], 0.05, np.array([(0, 1, 3), (0, 3, 2)]))
             continue
-        go = float(dice.uniform(-8, 8))
-        base = lambda r0, r1, a, b, toward=(1, 0): put(k, box(0, 1, r0, r1), (a + go, b + go), toward, 0.03, 0)
-        over = lambda points, a, b, toward=(1, 0), soft_=0.15, up=0.06: put(k, points, (a + go, b + go), toward, up, soft_)
-        dark = lambda points, a=45, soft_=0.05: put(k, points, a, up=0.1, soft_=soft_)
-        # Outer row
-        if t >= 340 or t < 62:
-            base(17.05, 20.8, 124, 92, (1, 0.6))
-            over([(0.02, 17.4), (0.9, 17.4), (0.94, 18.7), (0.6, 19.5), (0.03, 19.3)], 158, 118, (1, 0.5), 0.3)
-            over([(0.56, 17.4), (0.7, 17.4), (0.42, 19.4), (0.32, 19.4)], 108, 118, (0, 1), 0, 0.08)
-            dark([(0.0, 17.2), (0.5, 17.05), (1.0, 17.2), (1.0, 17.42), (0.5, 17.24), (0.0, 17.42)], 55, 0)
-        elif t < 102:
-            base(17.05, 20.8, 122, 94, (1, 0.6))
-            over([(0.03, 19.6), (0.97, 19.6), (0.85, 20.2), (0.5, 20.45), (0.15, 20.2)], 132, 108, (1, 0.3))
-            over([(0.02, 17.1), (0.92, 17.1), (0.9, 18.3), (0.6, 19.1), (0.02, 19.3)], 152, 116, (1, 0.7), 0.4)
-        elif t < 165:
-            base(17.05, 20.8, 116, 92, (0.3, 1))
-            over([(0.02, 19.1), (0.98, 19.1), (0.92, 19.7), (0.5, 20.05), (0.08, 19.75)], 130, 108, (1, 0.4))
-            over([(0.01, 17.05), (0.94, 17.05), (0.95, 18.3), (0.76, 18.9), (0.03, 19.0)], 154, 116, (1, 0.6), 0.45)
-        elif t < 245:
-            base(17.05, 20.8, 120, 86, (0.2, 1))
-            over([(0.02, 17.95), (0.98, 17.95), (0.94, 18.6), (0.72, 19.25), (0.42, 19.65), (0.14, 19.6), (0.02, 19.2)], 158, 112, (1, -0.2), 0.12)
-            over([(0.5, 18.0), (0.62, 18.0), (0.4, 19.6), (0.3, 19.6)], 118, 124, (0, 1), 0, 0.08)
-            dark(box(0.02, 0.42, 17.1, 18.15) if t < 182 else [(0.12, 17.05), (0.88, 17.05), (0.68, 17.7), (0.5, 18.15), (0.3, 17.7)], 50)
-        elif t < 300:
-            base(17.05, 20.8, 128, 110, (1, 0.5))
-            over([(0.02, 17.12), (0.8, 17.12), (0.78, 17.9), (0.5, 18.35), (0.2, 18.3), (0.02, 17.9)], 156, 124, (1, 0.3), 0.15)
-            over([(0.05, 19.0), (0.95, 19.75), (0.95, 19.95), (0.05, 19.25)], 146, 132, (1, 0), 0)
-            if t < 275:
-                over(box(0.82, 0.98, 17.2, 18.2), 82, 92, (0, 1), 0.05, 0.08)
+        go, turn = dice.uniform(-7, 7), dice.uniform(-10, 10)
+        # The upper left catches the most light. On the right the barrel stands in its way
+        lit, low = 0.5 + 0.5 * math.cos(math.radians(t - 140)), max(0.0, -math.sin(math.radians(t)))
+        shaded = t > 322 or t < 68
+        # The round edges look outward and a little to the upper left
+        away = lambda share: math.degrees(np.angle(share * np.exp(1j * math.radians(t)) + (1 - share) * np.exp(1j * math.radians(130)))) + turn
+        lens(k, 17.05, 20.8, 148 + 16 * lit + go, 100 + 14 * low + go, 84 + 12 * low, 0.44 - 0.26 * low, away(0.62))
+        lens(k, 14.9, 17.05, 146 + 18 * lit + go, 98 + 12 * low + go, 52 if shaded else 76 + 8 * lit, 0.26 - 0.08 * low, away(0.35), cut=0.45 if shaded else 0.84)
+        if shaded:
+            lens(k, 13.0, 14.9, 94 + 0.5 * go, 74, 62, 0.1, away(0.5), wire=False)
         else:
-            base(17.05, 20.8, 140, 114, (1, 0.5))
-            over([(0.05, 17.35), (0.97, 17.2), (0.95, 18.0), (0.62, 18.65), (0.3, 18.4), (0.08, 17.8)], 160, 126, (1, 0.5), 0.12)
-            over([(0.2, 18.9), (0.32, 18.9), (0.78, 20.3), (0.66, 20.3)], 106, 112, (0, 1), 0, 0.08)
-        # Middle row
-        if t >= 340 or t < 15:
-            base(14.9, 17.05, 100, 78)
-            dark(box(0.32, 0.76, 15.1, 16.95), 48)
-        elif t < 62:
-            base(14.9, 17.05, 96, 124, (1, -0.5))
-            over([(0.58, 14.95), (1.0, 14.95), (1.0, 16.5), (0.86, 16.0)], 152, 118, (-1, 1), 0.02, 0.08)
-            dark([(0.08, 17.0), (0.94, 17.0), (0.82, 16.0), (0.62, 15.4), (0.42, 15.4), (0.2, 16.0)], 34, 0.1)
-        elif t < 102:
-            base(14.9, 17.05, 120, 100)
-            over([(0.03, 14.95), (0.98, 14.95), (0.98, 15.7), (0.62, 16.5), (0.2, 16.9), (0.03, 16.4)], 160, 118, (1, -0.4))
-            dark([(0.0, 17.0), (0.36, 17.0), (0.02, 16.15)], 50, 0)
-        elif t < 165:
-            base(14.9, 17.05, 90, 108)
-            over([(0.0, 14.9), (1.0, 14.9), (0.97, 15.6), (0.82, 16.2), (0.57, 16.65), (0.28, 16.88), (0.0, 16.9)], 158, 112, (1, -0.3), 0.08)
-        elif t < 245:
-            base(14.9, 17.05, 124, 104, (0.3, -1))
-            over([(0.0, 15.6), (1.0, 15.7), (1.0, 16.5), (0.0, 16.6)], 154, 134, (1, 0), 0)
-        elif t < 300:
-            base(14.9, 17.05, 136, 112, (1, -0.4))
-            over([(0.04, 15.6), (0.9, 15.6), (0.6, 16.6), (0.04, 16.75)], 146, 124, (1, 0.4), 0.25)
-        else:
-            base(14.9, 17.05, 126, 98, (1, -0.4))
-            over([(0.1, 15.2), (0.3, 15.2), (0.85, 16.8), (0.65, 16.8)], 138, 122, (0, 1), 0.05)
-        # Inner row, half in the shade of the name ring
-        if t >= 330 or t < 62:
-            put(k, box(-0.01, 1.01, 13.1, 14.6), 55, up=0.04, soft_=0)
-        elif t >= 300:
-            base(13.1, 14.75, 98, 74, (0.2, 1))
-        else:
-            base(13.1, 14.9, 146, 118)
-            if 95 < t < 200:
-                over(box(0.8, 1.0, 13.4, 14.4), 92, 80, (0, 1), 0.02)
-    for zone, found in parts.items():
-        if found:
-            m.mesh(merge(found), zone, shade="point")
+            lens(k, 13.0, 14.9, 134 + 16 * lit + go, 98 + 8 * low + go, 82, 0.16, away(0.35), wire=False)
+    sides = 96 if m.hero else 40
+    m.turn([(21.0, z), (13.1, z)], "celldark", at=at, bevel=0, segments=sides, marks=0)
+    m.mesh(merge(found), "cell", shade="calm", dim=np.concatenate(dims))
     m.turn([(21.0, z + 0.14), (20.68, z + 0.14)], "celldark", at=at, bevel=0, segments=sides, marks=0)
 
 

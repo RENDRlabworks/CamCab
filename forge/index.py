@@ -26,8 +26,8 @@ def main():
         head = json.loads(data[8 : 8 + size])
         out[name] = {
             "factory": head["factory"],
-            "low": [round(v, 1) for v in head["low"]],
-            "high": [round(v, 1) for v in head["high"]],
+            "low": [round(v, 1) + 0.0 for v in head["low"]],
+            "high": [round(v, 1) + 0.0 for v in head["high"]],
             "shelf": hashlib.sha1(data).hexdigest()[:8],
             "hero": hashlib.sha1(hero.read_bytes()).hexdigest()[:8],
         }

@@ -59,12 +59,16 @@ class Part:
     f: np.ndarray
     #: "both", "hero" (only when lifted) or "shelf" (only on the rack)
     seen: str = "both"
-    #: "atlas" gets a baked texture, "point" is shaded per vertex (knurls, text, screws)
+    #: "atlas" gets a baked texture, "point" is shaded per vertex (knurls, text, screws), and "calm"
+    #: per vertex too, evened out over many small parts that lie in the same light
     shade: str = "atlas"
     #: For turned parts: a point on the axis, the axis itself and how visible the tool marks are
     turned: tuple | None = None
     #: Where each point lies once the surface is laid out flat, in millimetres. The baker fills this in
     uv: np.ndarray | None = None
+    #: How much of the light reaches each point, from 0 to 1, where the baker cannot know, such as inside
+    #: a moulded lens. Not for "atlas"
+    dim: np.ndarray | None = None
 
 
 @dataclass
@@ -120,14 +124,15 @@ class Model:
             if len(f) and not self._tiny(v):
                 self.parts.append(Part(zone, *_joined(v, n, f), seen, shade))
 
-    def mesh(self, mesh, zone: str, *, seen="both", shade="atlas", turned=None):
-        """A (vertices, normals, faces) triple, or a list of them."""
+    def mesh(self, mesh, zone: str, *, seen="both", shade="atlas", turned=None, dim=None):
+        """A (vertices, normals, faces) triple, or a list of them. dim says how much light reaches each vertex of a triple."""
         if not self._wanted(seen):
             return
         self._check(zone)
         for v, n, f in mesh if isinstance(mesh, list) else [mesh]:
             if len(f) and not self._tiny(np.asarray(v)):
-                self.parts.append(Part(zone, *_joined(np.asarray(v, float), np.asarray(n, float), np.asarray(f, int)), seen, shade, turned))
+                v, n, f, *more = _joined(np.asarray(v, float), np.asarray(n, float), np.asarray(f, int), *([] if dim is None else [dim]))
+                self.parts.append(Part(zone, v, n, f, seen, shade, turned, dim=more[0] if more else None))
 
     def turn(self, profile, zone: str, at=(0, 0, 0), axis="z", *, marks=0.5, seen="both", shade=None, segments=None, **options):
         """
@@ -259,16 +264,17 @@ def place(mesh, at=(0, 0, 0), axis="z", turn=0.0, scale=1.0, matrix=None):
     return (np.asarray(v) * scale) @ r.T + np.asarray(at, float), np.asarray(n) @ r.T, f
 
 
-def _joined(v, n, f):
+def _joined(v, n, f, *more):
     """
     Makes one of all points that lie in the same place and face the same way. A surface that
     hangs together gets its light in one piece, and one that does not shows a seam at every triangle.
+    More values for each point, from 0 to 1, have to agree as well.
     """
-    key = np.round(np.column_stack([v * 5000, n * 200])).astype(np.int64)
+    key = np.round(np.column_stack([v * 5000, n * 200, *(m * 250 for m in more)])).astype(np.int64)
     _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True)
     f = back.reshape(-1)[f]
     whole = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])
-    return v[first], n[first], f[whole]
+    return (v[first], n[first], f[whole], *(m[first] for m in more))
 
 
 def merge(meshes):

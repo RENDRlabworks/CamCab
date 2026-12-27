@@ -473,33 +473,36 @@ def grip(m):
 
 
 def waffle(m, line, out, share, way, shift):
-    """Small square pads in 28 rows and 19 columns. On the rack they are too fine to see."""
+    """
+    Small square pads in 28 rows and 19 columns, which bend with the grip, and the ground between
+    them. On the rack they are too fine to see.
+    """
     sizes = [(0.6, -0.05), (0.49, 0.25), (0.38, 0.41), (0.22, 0.47)]
-    start = way[5]
+    corners = ((1, -1), (-1, -1), (-1, 1), (1, 1))  # the line runs toward the left, seen from the front
+    # The grooves turn more gently than the grip does, or the pads would crowd where it bends
+    steady = np.array([[np.interp(s + np.linspace(-1.8, 1.8, 13), way, q).mean() for q in out.T] for s in way])
+
+    def at(s, y, h):
+        """A place this far along the line, at this height, and h above the ground."""
+        x, z, t, *n = (np.interp(s, way, q) for q in (line[:, 0], line[:, 1], share, *steady.T))
+        n = np.array([n[0], 0, n[1]]) / math.hypot(*n)
+        return np.array([x, y, z + shift(z, t, y)]) + n * (h - 0.52)
+
     quads, ground = [], []
-    for s in start + 0.83 + 1.43 * np.arange(19):
-        x, z, t = np.interp(s, way, line[:, 0]), np.interp(s, way, line[:, 1]), np.interp(s, way, share)
-        n = np.array([np.interp(s, way, out[:, 0]), 0, np.interp(s, way, out[:, 1])])
-        n /= np.linalg.norm(n)
-        across, up = np.array([n[2], 0, -n[0]]), np.array([0, 1.0, 0])
-        reach = [x - 0.45, x, x + 0.45]
+    for s in way[5] + 0.83 + 1.43 * np.arange(19):
+        reach = np.interp(s, way, line[:, 0]) + np.array([-0.45, 0, 0.45])
         low, high = at_x(WAFFLE_FOOT, reach).max(), at_x(WAFFLE_HEAD, reach).min()
         for y in 10.0 + 1.449 * np.arange(28):
             if y < low - 0.25 or y > high + 0.3:
                 continue
-            foot = np.array([x, y, z + shift(z, t, y)]) - n * 0.52
-            ground.append([foot + n * 0.03 + across * a * 0.72 + up * b * 0.7255 for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-            rings = [[foot + n * h + across * a * w + up * b * w for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for w, h in sizes]
+            ground += [[at(s + (a + half) * 0.3575, y + b * 0.7245, 0.03) for a, b in corners] for half in (-1, 1)]
+            rings = [[at(s + a * w, y + b * w, h) for a, b in corners] for w, h in sizes]
             for lower, upper in zip(rings, rings[1:]):
                 quads += [(lower[k], lower[(k + 1) % 4], upper[(k + 1) % 4], upper[k]) for k in range(4)]
             quads.append(tuple(rings[-1]))
-    quads = np.array(quads)
-    normal = np.cross(quads[:, 2] - quads[:, 0], quads[:, 3] - quads[:, 1])
-    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
-    m.mesh(_soften(quads, normal, 50), "grip", shade="point")
-    ground = np.array(ground)
-    normal = np.cross(ground[:, 2] - ground[:, 0], ground[:, 3] - ground[:, 1])
-    m.mesh(_soften(ground, normal / np.linalg.norm(normal, axis=1, keepdims=True), 30), "dial", shade="point")
+    for faces, crease, zone in ((np.array(quads), 50, "grip"), (np.array(ground), 40, "dial")):
+        normal = np.cross(faces[:, 2] - faces[:, 0], faces[:, 3] - faces[:, 1])
+        m.mesh(_soften(faces, normal / np.linalg.norm(normal, axis=1, keepdims=True), crease), zone, shade="point")
 
 
 def draft(m, first, slope, level, until):

@@ -259,3 +259,43 @@ def grooves(width, height, pitch=1.0, depth=0.3, upright=True):
         v.append(q), n.append(np.tile(normal / np.linalg.norm(normal), (4, 1))), f.append(np.array([[0, 1, 2], [0, 2, 3]]) + 4 * i)
     out = _outward(np.concatenate(v), np.concatenate(n), np.concatenate(f))
     return out if upright else place(out, turn=90)
+
+
+def rubbed(points, normals, width, seed, *, bare=0.9, corners=(), swell=1.6, lift=0.028, step=0.1):
+    """
+    The metal that shows along an edge which has lost its paint: a line as thin as a hair with ragged
+    sides. It thins out where the paint has held, spreads at the corners and glints unevenly. normals
+    say where the edge looks, bare how much of its length shows, corners at which of the points it
+    spreads and swell how far.
+    """
+    p, n = np.asarray(points, float), np.asarray(normals, float)
+    n = np.broadcast_to(n, p.shape)
+    dice = np.random.default_rng(seed)
+    along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    long = along[-1]
+    s = np.arange(0, long, step) + dice.uniform(0, 0.6 * step, int(math.ceil(long / step)))
+    s = np.unique(np.concatenate([s, along]))
+    s = s[np.concatenate([[True], np.diff(s) > 0.02])]
+
+    def wave(size):
+        """Ups and downs along the edge, from -1 to 1, about as long as size."""
+        knots = dice.uniform(-1, 1, int(long / size) + 3)
+        return np.interp(s / size + dice.uniform(0, 1), np.arange(len(knots)), knots)
+
+    spread = lambda values: np.column_stack([np.interp(s, along, values[:, k]) for k in range(3)])
+    p, n = spread(p), spread(n)
+    gone = 0.55 * wave(2.7) + 0.35 * wave(0.9) + 0.2 * wave(0.3)
+    gone -= np.quantile(gone, 1 - min(bare, 1)) if bare < 1 else gone.min()
+    near = sum((np.exp(-(((s - along[k]) / 0.22) ** 2)) for k in corners), np.zeros(len(s)))
+    full = np.clip(gone / 0.3, 0, 1) ** 0.7 + near * (gone > -0.12)
+    way = np.gradient(p, s, axis=0)
+    side = np.cross(n, way)
+    side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
+    sides = [width / 2 * (np.minimum(full, 1) * (0.75 + 0.5 * wave(0.16)) + (swell - 1) * near * (gone > -0.12) * (1 + 0.4 * wave(0.2))) for _ in range(2)]
+    v = np.concatenate([p - side * sides[0][:, None], p + side * sides[1][:, None]]) + np.tile(n, (2, 1)) * lift
+    glint = n + side * (0.28 * wave(0.5))[:, None]
+    out = np.tile(glint / np.linalg.norm(glint, axis=1, keepdims=True), (2, 1))
+    k = np.arange(len(s) - 1)
+    k = k[np.maximum(full[:-1], full[1:]) > 0]
+    f = np.concatenate([np.stack([k, k + 1, k + len(s)], 1), np.stack([k + 1, k + len(s) + 1, k + len(s)], 1)])
+    return _outward(v, out, f)
